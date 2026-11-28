@@ -58,9 +58,9 @@ jobs:
 
       - name: Verify bundled app entry
         run: |
-          test -s .output/public/index.html
+          test -s .vercel/output/static/index.html
           echo "Verified local SPA entry:"
-          ls -lh .output/public/index.html
+          ls -lh .vercel/output/static/index.html
 
       - name: Configure Capacitor for bundled assets
         run: |
@@ -68,7 +68,7 @@ jobs:
           {
             "appId": "com.xconversionlab.falcon",
             "appName": "Falcon",
-            "webDir": ".output/public",
+            "webDir": ".vercel/output/static",
             "android": {
               "allowMixedContent": false
             }
