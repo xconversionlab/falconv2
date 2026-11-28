@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Nunito", ui-sans-serif, system-ui, sans-serif;
+
+  --color-desk: #e4eef5;
+  --color-paper: #f4f8fb;
+  --color-surface: #ffffff;
+  --color-ink: #102033;
+  --color-muted: #5c6d7e;
+  --color-line: #d5e3ee;
+  --color-brand: #00b8d0;
+  --color-brand-soft: #e5f7fb;
+  --color-navy: #084898;
+
+  --container-phone: 27rem;
+  --radius-card: 1.25rem;
+  --radius-control: 0.875rem;
+  --shadow-sheet: 0 16px 40px rgb(16 32 51 / 0.12);
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background: var(--color-desk);
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.sheet-body {
+  max-height: 85dvh;
+}
+.bubble {
+  max-width: 80%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
