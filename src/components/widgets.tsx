@@ -59,7 +59,7 @@ export function BackButton({ onBack, light = false }: { onBack?: () => void; lig
         light ? "bg-surface text-ink shadow-sheet" : "text-ink",
       )}
     >
-      <ChevronLeft className="size-6" />
+      <ChevronLeft className="size-6" strokeWidth={2} />
     </button>
   );
 }
@@ -74,10 +74,10 @@ export function ScreenHeader({
   right?: ReactNode;
 }) {
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center gap-1 border-b border-line bg-paper/95 px-1 backdrop-blur-sm">
+    <header className="sticky top-0 z-20 flex h-14 items-center gap-1 border-b border-line bg-paper/95 px-1 backdrop-blur-md">
       <BackButton onBack={onBack} />
-      <h1 className="min-w-0 flex-1 truncate text-base font-extrabold">{title}</h1>
-      {right}
+      <h1 className="min-w-0 flex-1 truncate text-base font-extrabold tracking-tight">{title}</h1>
+      {right ? <div className="pr-1">{right}</div> : null}
     </header>
   );
 }
@@ -95,10 +95,10 @@ export function EmptyState({
 }) {
   return (
     <div className="mx-auto flex max-w-xs flex-col items-center px-6 py-16 text-center">
-      <div className="grid size-16 place-items-center rounded-full bg-brand-soft text-navy">{icon}</div>
-      <h2 className="mt-4 text-lg font-extrabold">{title}</h2>
-      <p className="mt-1 text-sm text-muted">{body}</p>
-      {action ? <div className="mt-5">{action}</div> : null}
+      <div className="grid size-16 place-items-center rounded-full bg-brand-soft text-navy shadow-[inset_0_0_0_1px_rgb(0_184_208_/_0.15)]">{icon}</div>
+      <h2 className="mt-5 text-lg font-extrabold tracking-tight">{title}</h2>
+      <p className="mt-1.5 text-sm leading-relaxed text-muted">{body}</p>
+      {action ? <div className="mt-6">{action}</div> : null}
     </div>
   );
 }
@@ -106,7 +106,7 @@ export function EmptyState({
 export function Avatar({ name }: { name: string }) {
   const letter = name.trim().charAt(0).toUpperCase() || "F";
   return (
-    <span className="grid size-11 shrink-0 place-items-center rounded-full bg-navy text-sm font-extrabold text-surface">
+    <span className="grid size-11 shrink-0 place-items-center rounded-full bg-navy text-sm font-extrabold text-surface shadow-sm">
       {letter}
     </span>
   );
@@ -121,7 +121,15 @@ export function PrimaryButton({
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button type="button" className={cn(press, "inline-flex h-12 items-center justify-center gap-2 rounded-control bg-navy px-4 text-base font-extrabold text-surface", className)} {...props}>
+    <button
+      type="button"
+      className={cn(
+        press,
+        "inline-flex h-12 items-center justify-center gap-2 rounded-control bg-navy px-4 text-base font-extrabold text-surface shadow-[0_2px_8px_rgb(8_72_152_/_0.25)]",
+        className,
+      )}
+      {...props}
+    >
       {children}
     </button>
   );
@@ -156,14 +164,14 @@ export function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-sm font-extrabold">{label}</span>
+      <span className="mb-1.5 block text-sm font-extrabold text-ink">{label}</span>
       {children}
     </label>
   );
 }
 
 export const fieldClass =
-  "h-12 w-full rounded-control border border-line bg-surface px-3 text-base font-semibold text-ink outline-none placeholder:font-medium placeholder:text-muted focus:border-navy";
+  "h-12 w-full rounded-control border border-line bg-surface px-3.5 text-base font-semibold text-ink outline-none transition-[border-color,box-shadow] placeholder:font-medium placeholder:text-muted focus:border-navy focus:shadow-[0_0_0_3px_rgb(8_72_152_/_0.12)]";
 
 export function TextLink({
   to,
@@ -175,7 +183,14 @@ export function TextLink({
   className?: string;
 }) {
   return (
-    <Link to={to} className={cn(press, "inline-flex h-12 items-center justify-center rounded-control bg-navy px-5 text-base font-extrabold text-surface", className)}>
+    <Link
+      to={to}
+      className={cn(
+        press,
+        "inline-flex h-12 items-center justify-center rounded-control bg-navy px-5 text-base font-extrabold text-surface shadow-[0_2px_8px_rgb(8_72_152_/_0.25)]",
+        className,
+      )}
+    >
       {children}
     </Link>
   );
