@@ -18,7 +18,7 @@ function ChatsPage() {
 
   return (
     <div className="min-h-full">
-      <header className="sticky top-0 z-20 border-b border-line bg-paper/95 px-4 py-4 backdrop-blur-sm">
+      <header className="sticky top-0 z-20 border-b border-line bg-paper/95 px-4 py-4 backdrop-blur-md">
         <h1 className="text-xl font-extrabold">Chats</h1>
       </header>
       {ordered.length === 0 ? (
