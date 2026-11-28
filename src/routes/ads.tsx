@@ -20,7 +20,7 @@ function AdsPage() {
 
   return (
     <div className="min-h-full pb-6">
-      <header className="sticky top-0 z-20 border-b border-line bg-paper/95 px-4 pt-4 backdrop-blur-sm">
+      <header className="sticky top-0 z-20 border-b border-line bg-paper/95 px-4 pt-4 backdrop-blur-md">
         <h1 className="text-xl font-extrabold">My ads</h1>
         <div className="mt-3 grid grid-cols-2 gap-1 pb-3">
           {(["active", "sold"] as const).map((key) => (
@@ -28,7 +28,7 @@ function AdsPage() {
               key={key}
               type="button"
               onClick={() => setTab(key)}
-              className={cn("h-10 rounded-control text-sm font-extrabold", tab === key ? "bg-navy text-surface" : "text-muted")}
+              className={cn("h-10 rounded-control text-sm font-extrabold transition-colors", tab === key ? "bg-navy text-surface shadow-[0_1px_4px_rgb(8_72_152_/_0.25)]" : "text-muted")}
             >
               {key === "active" ? "Active" : "Sold"}
             </button>
