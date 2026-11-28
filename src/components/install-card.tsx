@@ -37,7 +37,7 @@ export function InstallCard() {
   if (installed) return null;
 
   return (
-    <section className="mx-4 rounded-card border border-line bg-surface p-4">
+    <section className="card-elevated mx-4 rounded-card border border-line bg-surface p-4">
       <h2 className="font-extrabold text-navy">Install Falcon</h2>
       <p className="mt-1 text-sm font-semibold text-muted">
         Put it on your home screen. It opens full screen, and the ads you save stay on this phone.
@@ -45,7 +45,7 @@ export function InstallCard() {
       {promptEvent ? (
         <button
           type="button"
-          className={cn(press, "mt-3 h-12 w-full rounded-control bg-brand font-extrabold text-navy")}
+          className={cn(press, "mt-3 h-12 w-full rounded-control bg-brand font-extrabold text-navy shadow-[0_2px_8px_rgb(0_184_208_/_0.3)]")}
           onClick={() => {
             void promptEvent.prompt().then(async () => {
               const choice = await promptEvent.userChoice;
