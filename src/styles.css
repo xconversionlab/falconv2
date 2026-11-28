@@ -16,7 +16,10 @@
   --container-phone: 27rem;
   --radius-card: 1.25rem;
   --radius-control: 0.875rem;
-  --shadow-sheet: 0 16px 40px rgb(16 32 51 / 0.12);
+  --shadow-sheet: 0 12px 32px rgb(16 32 51 / 0.1);
+  --shadow-card: 0 2px 8px rgb(16 32 51 / 0.06);
+  --shadow-card-hover: 0 6px 16px rgb(16 32 51 / 0.1);
+  --shadow-fab: 0 8px 24px rgb(0 184 208 / 0.35);
 }
 
 @layer base {
@@ -24,6 +27,7 @@
     color-scheme: light;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-size-adjust: 100%;
   }
   body {
     margin: 0;
@@ -48,6 +52,19 @@
   select {
     font: inherit;
   }
+  ::selection {
+    background: color-mix(in srgb, var(--color-brand) 28%, white);
+    color: var(--color-ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-navy);
+    outline-offset: 2px;
+  }
+  button:focus:not(:focus-visible),
+  a:focus:not(:focus-visible),
+  [role="button"]:focus:not(:focus-visible) {
+    outline: none;
+  }
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -55,6 +72,7 @@
 }
 .no-scrollbar {
   scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 .sheet-body {
@@ -62,6 +80,22 @@
 }
 .bubble {
   max-width: 80%;
+}
+
+/* Mobile safe areas — used by bottom nav and sticky footers */
+.safe-bottom {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+}
+.safe-top {
+  padding-top: max(0px, env(safe-area-inset-top, 0px));
+}
+
+/* Subtle card elevation for marketplace grids */
+.card-elevated {
+  box-shadow: var(--shadow-card);
+}
+.card-elevated:active {
+  box-shadow: var(--shadow-card);
 }
 
 @media (prefers-reduced-motion: reduce) {
