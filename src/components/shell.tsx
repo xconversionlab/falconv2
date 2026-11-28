@@ -63,14 +63,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         <p className="mt-6 text-sm font-extrabold text-navy tabular-nums">{live} live ads on the board</p>
       </aside>
 
-      <div className="relative flex h-dvh w-full min-w-0 max-w-phone flex-col bg-paper md:border-x md:border-line">
+      <div className="relative flex h-dvh w-full min-w-0 max-w-phone flex-col bg-paper shadow-sheet md:border-x md:border-line">
         <div ref={scroller} className={cn("min-h-0 flex-1 overflow-y-auto", navHidden ? "" : "pb-8")}>
           {children}
         </div>
         {navHidden ? null : <BottomNav pathname={pathname} unread={unread} />}
         {locationOpen ? (
           <div className="absolute inset-0 z-40 flex flex-col bg-paper">
-            <div className="flex h-14 items-center gap-2 border-b border-line px-2">
+            <div className="flex h-14 items-center gap-2 border-b border-line bg-paper/95 px-2 backdrop-blur-md">
               <button
                 type="button"
                 aria-label="Close"
@@ -120,11 +120,11 @@ function CityButton({ label, active, onClick }: { label: string; active: boolean
       onClick={onClick}
       className={cn(
         press,
-        "flex h-12 w-full items-center gap-3 rounded-control px-3 text-left text-base font-bold",
-        active ? "bg-brand-soft text-navy" : "bg-surface text-ink",
+        "flex h-12 w-full items-center gap-3 rounded-control px-3.5 text-left text-base font-bold transition-colors",
+        active ? "bg-brand-soft text-navy ring-1 ring-brand/30" : "bg-surface text-ink",
       )}
     >
-      <MapPin className="size-4 shrink-0" />
+      <MapPin className="size-4 shrink-0 opacity-80" />
       {label}
     </button>
   );
@@ -140,7 +140,7 @@ function BottomNav({ pathname, unread }: { pathname: string; unread: number }) {
   const left = items.slice(0, 2);
   const right = items.slice(2);
   return (
-    <nav className="safe-bottom grid grid-cols-5 border-t border-line bg-surface px-1 pt-1" aria-label="Primary">
+    <nav className="safe-bottom grid grid-cols-5 border-t border-line bg-surface/95 px-1 pt-1.5 backdrop-blur-md" aria-label="Primary">
       {left.map((item) => (
         <NavTab key={item.to} to={item.to} label={item.label} icon={item.icon} on={item.on} badge={"badge" in item ? item.badge : 0} />
       ))}
@@ -149,8 +149,8 @@ function BottomNav({ pathname, unread }: { pathname: string; unread: number }) {
         search={{ edit: "" }}
         className={cn(press, "flex flex-col items-center gap-0.5 pb-1 text-xs font-extrabold text-muted")}
       >
-        <span className="-mt-4 grid size-14 place-items-center rounded-full bg-brand text-navy shadow-sheet">
-          <Plus className="size-7" strokeWidth={2.25} />
+        <span className="-mt-5 grid size-14 place-items-center rounded-full bg-brand text-navy shadow-[0_8px_24px_rgb(0_184_208_/_0.35)] ring-4 ring-surface">
+          <Plus className="size-7" strokeWidth={2.5} />
         </span>
         Sell
       </Link>
@@ -178,7 +178,7 @@ function NavTab({
     <Link
       to={to}
       aria-current={on ? "page" : undefined}
-      className={cn(press, "flex flex-col items-center gap-0.5 pb-1 text-xs font-extrabold", on ? "text-navy" : "text-muted")}
+      className={cn(press, "flex flex-col items-center gap-0.5 pb-1 text-[11px] font-extrabold tracking-wide", on ? "text-navy" : "text-muted")}
     >
       <span className="relative grid size-8 place-items-center">
         <Icon className="size-5" strokeWidth={on ? 2.25 : 1.75} />
