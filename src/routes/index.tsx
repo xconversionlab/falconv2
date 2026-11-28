@@ -22,13 +22,13 @@ function HomePage() {
 
   return (
     <div className="min-h-full pb-4">
-      <header className="sticky top-0 z-20 border-b border-line bg-paper/95 px-4 pt-3 pb-3 backdrop-blur-sm">
+      <header className="sticky top-0 z-20 border-b border-line bg-paper/95 px-4 pt-3 pb-3 backdrop-blur-md">
         <div className="flex items-center justify-between">
           <img src="/falcon-wordmark.png" alt="Falcon" className="h-8 w-auto" />
           <Link
             to="/saved"
             aria-label="Saved ads"
-            className={cnPress("grid size-11 place-items-center rounded-full")}
+            className={cnPress("grid size-11 place-items-center rounded-full text-ink")}
           >
             <Heart className="size-5" />
           </Link>
@@ -44,7 +44,7 @@ function HomePage() {
         <Link
           to="/search"
           search={{ q: "", cat: "", sort: "new", cond: "", min: "", max: "", scope: "city" }}
-          className="flex h-12 items-center gap-2 rounded-control border border-line bg-surface px-3 text-sm font-bold text-muted"
+          className="flex h-12 items-center gap-2.5 rounded-control border border-line bg-surface px-3.5 text-sm font-bold text-muted shadow-[0_1px_2px_rgb(16_32_51_/_0.04)]"
         >
           <Search className="size-4 text-navy" />
           Search mobiles, cars, sofas
@@ -57,12 +57,12 @@ function HomePage() {
             key={category.slug}
             to="/category/$slug"
             params={{ slug: category.slug }}
-            className="flex w-16 shrink-0 flex-col items-center gap-1.5"
+            className="flex w-[4.25rem] shrink-0 flex-col items-center gap-1.5"
           >
-            <span className="grid size-14 place-items-center rounded-card bg-brand-soft text-navy">
+            <span className="grid size-14 place-items-center rounded-card bg-brand-soft text-navy shadow-[inset_0_0_0_1px_rgb(0_184_208_/_0.12)]">
               <CategoryIcon slug={category.slug} className="size-6" />
             </span>
-            <span className="text-center text-xs font-extrabold">{category.label}</span>
+            <span className="text-center text-[11px] font-extrabold leading-tight">{category.label}</span>
           </Link>
         ))}
       </div>
@@ -89,7 +89,7 @@ function HomePage() {
         {local.length ? (
           <ListingGrid items={local} />
         ) : (
-          <p className="rounded-card border border-line bg-surface px-4 py-6 text-sm font-semibold text-muted">
+          <p className="card-elevated rounded-card border border-line bg-surface px-4 py-6 text-sm font-semibold text-muted">
             Nothing posted in {city} yet. Try another city, or look further away.
           </p>
         )}
@@ -108,7 +108,7 @@ function HomePage() {
 function FeaturedCard({ listing }: { listing: Listing }) {
   return (
     <Link to="/listing/$id" params={{ id: listing.id }} className="w-36 shrink-0">
-      <div className="relative aspect-4/3 overflow-hidden rounded-card bg-brand-soft">
+      <div className="relative aspect-4/3 overflow-hidden rounded-card bg-brand-soft shadow-[0_2px_8px_rgb(16_32_51_/_0.06)]">
         {listing.images[0] ? (
           <img src={listing.images[0]} alt="" className="h-full w-full object-cover" />
         ) : (
