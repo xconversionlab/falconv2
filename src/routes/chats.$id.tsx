@@ -94,7 +94,7 @@ function ThreadPage() {
         ) : null}
         {thread.messages.map((message) => (
           <div key={message.id} className={cn("flex", message.from === "me" ? "justify-end" : "justify-start")}>
-            <div className={cn("bubble rounded-card px-3 py-2", message.from === "me" ? "bg-navy text-surface" : "border border-line bg-surface text-ink")}>
+            <div className={cn("bubble rounded-card px-3.5 py-2.5", message.from === "me" ? "bg-navy text-surface shadow-[0_2px_8px_rgb(8_72_152_/_0.2)]" : "border border-line bg-surface text-ink")}>
               <p className="text-sm font-semibold">{message.text}</p>
               <p className={cn("mt-1 text-right text-xs font-bold", message.from === "me" ? "text-brand-soft" : "text-muted")} suppressHydrationWarning>
                 {clockTime(message.at)}
@@ -117,7 +117,7 @@ function ThreadPage() {
         ))}
       </div>
       <form
-        className="safe-bottom flex items-center gap-2 border-t border-line bg-paper px-3 pt-2"
+        className="safe-bottom flex items-center gap-2 border-t border-line bg-paper/95 px-3 pt-2 backdrop-blur-md"
         onSubmit={(event) => {
           event.preventDefault();
           send(text);
@@ -127,9 +127,9 @@ function ThreadPage() {
           value={text}
           onChange={(event) => setText(event.target.value)}
           placeholder="Write a message"
-          className="h-12 min-w-0 flex-1 rounded-control border border-line bg-surface px-3 font-semibold outline-none focus:border-navy"
+          className="h-12 min-w-0 flex-1 rounded-control border border-line bg-surface px-3.5 font-semibold outline-none transition-[border-color,box-shadow] focus:border-navy focus:shadow-[0_0_0_3px_rgb(8_72_152_/_0.12)]"
         />
-        <button type="submit" aria-label="Send" className="grid size-12 place-items-center rounded-control bg-navy text-surface">
+        <button type="submit" aria-label="Send" className="grid size-12 place-items-center rounded-control bg-navy text-surface shadow-[0_2px_8px_rgb(8_72_152_/_0.25)]">
           <Send className="size-5" />
         </button>
       </form>
