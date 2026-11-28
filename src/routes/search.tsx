@@ -247,7 +247,7 @@ function SearchPage() {
                 </button>
                 <button
                   type="button"
-                  className={cn(press, "h-12 flex-1 rounded-control bg-navy font-extrabold text-surface")}
+                  className={cn(press, "h-12 flex-1 rounded-control bg-navy font-extrabold text-surface shadow-[0_2px_8px_rgb(8_72_152_/_0.25)]")}
                   onClick={() => setFiltersOpen(false)}
                 >
                   Show {items.length}
@@ -267,8 +267,8 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
       type="button"
       onClick={onClick}
       className={cn(
-        "h-10 rounded-full px-3 text-sm font-extrabold",
-        active ? "bg-navy text-surface" : "border border-line bg-paper text-ink",
+        "h-10 rounded-full px-3.5 text-sm font-extrabold transition-colors",
+        active ? "bg-navy text-surface shadow-[0_1px_4px_rgb(8_72_152_/_0.25)]" : "border border-line bg-paper text-ink",
       )}
     >
       {children}
