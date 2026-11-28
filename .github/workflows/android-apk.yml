@@ -1,0 +1,101 @@
+name: Build Falcon Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/android-apk.yml"
+      - "package.json"
+      - "package-lock.json"
+      - "src/**"
+      - "public/**"
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "Public HTTPS URL of the deployed Falcon web app (optional; FALCON_APP_URL repository variable is used otherwise)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: falcon-android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Build installable Android APK
+    runs-on: ubuntu-latest
+    env:
+      FALCON_APP_URL: ${{ inputs.app_url || vars.FALCON_APP_URL }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Validate app URL
+        shell: bash
+        run: |
+          if [[ -z "${FALCON_APP_URL}" ]]; then
+            echo "::error::Set the GitHub Actions repository variable FALCON_APP_URL to the deployed Falcon HTTPS URL, or provide app_url when running this workflow manually."
+            exit 1
+          fi
+          if [[ ! "${FALCON_APP_URL}" =~ ^https:// ]]; then
+            echo "::error::FALCON_APP_URL must be an HTTPS URL."
+            exit 1
+          fi
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install project dependencies
+        run: npm ci
+
+      - name: Install Capacitor Android tooling
+        run: npm install --no-save @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
+
+      - name: Create Android WebView wrapper
+        shell: bash
+        run: |
+          cat > capacitor.config.json <<EOF
+          {
+            "appId": "com.xconversionlab.falcon",
+            "appName": "Falcon",
+            "webDir": "www",
+            "server": {
+              "url": "${FALCON_APP_URL}",
+              "cleartext": false,
+              "androidScheme": "https"
+            }
+          }
+          EOF
+          mkdir -p www
+          printf '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body></body></html>' > www/index.html
+          npx cap add android
+          npx cap sync android
+
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: falcon-android-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
