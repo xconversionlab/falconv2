@@ -28,7 +28,7 @@ jobs:
     name: Build installable Android APK
     runs-on: ubuntu-latest
     env:
-      FALCON_APP_URL: ${{ inputs.app_url || vars.FALCON_APP_URL }}
+      FALCON_APP_URL: ${{ inputs.app_url || vars.FALCON_APP_URL || 'https://falconv2-xconversionlabs-projects.vercel.app' }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4

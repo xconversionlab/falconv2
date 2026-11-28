@@ -1,6 +1,5 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
-import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { AppShell } from "@/components/shell";
 import appCss from "../styles.css?url";
 
@@ -29,8 +28,6 @@ export const Route = createRootRoute({
       { rel: "stylesheet", href: appCss },
       { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "apple-touch-icon", href: "/icons/icon-192.png" },
-      { rel: "preload", href: "/__grok/manifest.webmanifest", as: "fetch" },
-      { rel: "preload", href: "/__grok/icon-180.png", as: "image" },
     ],
   }),
   component: () => (
@@ -39,7 +36,6 @@ export const Route = createRootRoute({
         <HeadContent />
       </head>
       <body>
-        <PreviewHostBridge />
         <AuthProvider>
           <AppShell>
             <Outlet />
