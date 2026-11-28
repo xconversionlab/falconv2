@@ -186,7 +186,7 @@ function ListingPage() {
         </div>
       </div>
 
-      <footer className="safe-bottom border-t border-line bg-surface px-3 pt-3">
+      <footer className="safe-bottom border-t border-line bg-surface/95 px-3 pt-3 backdrop-blur-md">
         {mine ? (
           <div className="flex gap-2">
             <Link
@@ -198,7 +198,7 @@ function ListingPage() {
             </Link>
             <button
               type="button"
-              className={cn(press, "h-12 flex-1 rounded-control bg-navy font-extrabold text-surface")}
+              className={cn(press, "h-12 flex-1 rounded-control bg-navy font-extrabold text-surface shadow-[0_2px_8px_rgb(8_72_152_/_0.25)]")}
               onClick={() => {
                 setStatus(listing.id, listing.status === "sold" ? "active" : "sold");
                 toast(listing.status === "sold" ? "Ad is live again" : "Marked as sold");
@@ -241,7 +241,7 @@ function ListingPage() {
               <button type="button" onClick={() => setCallOpen(true)} className={cn(press, "grid size-12 place-items-center rounded-control border border-line")} aria-label="Call seller">
                 <Phone className="size-5" />
               </button>
-              <button type="button" onClick={() => openChat()} className={cn(press, "h-12 flex-1 rounded-control bg-navy font-extrabold text-surface")}>
+              <button type="button" onClick={() => openChat()} className={cn(press, "h-12 flex-1 rounded-control bg-navy font-extrabold text-surface shadow-[0_2px_8px_rgb(8_72_152_/_0.25)]")}>
                 Chat
               </button>
             </div>
@@ -270,7 +270,7 @@ function ListingPage() {
                 </button>
                 <a
                   href={seller.phone ? `tel:${seller.phone.replace(/\s/g, "")}` : undefined}
-                  className={cn(press, "inline-flex h-12 flex-1 items-center justify-center rounded-control bg-navy font-extrabold text-surface")}
+                  className={cn(press, "inline-flex h-12 flex-1 items-center justify-center rounded-control bg-navy font-extrabold text-surface shadow-[0_2px_8px_rgb(8_72_152_/_0.25)]")}
                 >
                   Call
                 </a>
