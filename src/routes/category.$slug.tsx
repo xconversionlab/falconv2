@@ -100,8 +100,8 @@ function FilterChip({
       type="button"
       onClick={onClick}
       className={cn(
-        "h-10 shrink-0 rounded-full px-3 text-sm font-extrabold",
-        active ? "bg-navy text-surface" : "bg-surface text-ink border border-line",
+        "h-10 shrink-0 rounded-full px-3.5 text-sm font-extrabold transition-colors",
+        active ? "bg-navy text-surface shadow-[0_1px_4px_rgb(8_72_152_/_0.25)]" : "border border-line bg-surface text-ink",
       )}
     >
       {children}
