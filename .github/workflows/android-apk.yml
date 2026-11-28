@@ -24,8 +24,10 @@ jobs:
   build-apk:
     name: Build standalone Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
       VITE_AUTH_ENABLED: "false"
+
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -39,7 +41,15 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools
+          packages: >
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
+
+      - name: Accept Android licenses
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --list_installed | head -40
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -48,7 +58,7 @@ jobs:
           cache: npm
 
       - name: Install project dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Install Capacitor Android tooling
         run: npm install --no-save --no-audit --no-fund @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
@@ -61,19 +71,23 @@ jobs:
           test -s .vercel/output/static/index.html
           echo "Verified local SPA entry:"
           ls -lh .vercel/output/static/index.html
+          find .vercel/output/static -maxdepth 2 -type f | head -30
 
       - name: Configure Capacitor for bundled assets
         run: |
-          cat > capacitor.config.json <<'EOF'
+          cat > capacitor.config.json <<'CAP'
           {
             "appId": "com.xconversionlab.falcon",
             "appName": "Falcon",
             "webDir": ".vercel/output/static",
+            "server": {
+              "androidScheme": "https"
+            },
             "android": {
               "allowMixedContent": false
             }
           }
-          EOF
+          CAP
           npx cap add android
           npx cap sync android
 
@@ -81,12 +95,44 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Stage APK for download
+        id: stage
+        run: |
+          SRC="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$SRC"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          OUT="falcon-${SHORT_SHA}-debug.apk"
+          cp "$SRC" "$OUT"
+          ls -lh "$OUT"
+          echo "apk=$OUT" >> "$GITHUB_OUTPUT"
+          echo "size=$(wc -c < "$OUT")" >> "$GITHUB_OUTPUT"
 
       - name: Upload standalone APK
         uses: actions/upload-artifact@v4
         with:
           name: falcon-standalone-android-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: falcon-*-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Summary
+        run: |
+          {
+            echo "## Falcon Android APK"
+            echo ""
+            echo "Download the artifact **falcon-standalone-android-apk** from this run."
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| File | \`${{ steps.stage.outputs.apk }}\` |"
+            echo "| Commit | \`${{ github.sha }}\` |"
+            echo "| Auth | disabled for offline APK (\`VITE_AUTH_ENABLED=false\`) |"
+            echo ""
+            echo "Install on a device or emulator with:"
+            echo ""
+            echo '```bash'
+            echo "adb install -r ${{ steps.stage.outputs.apk }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
