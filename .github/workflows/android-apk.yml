@@ -7,14 +7,11 @@ on:
       - ".github/workflows/android-apk.yml"
       - "package.json"
       - "package-lock.json"
+      - "vite.config.ts"
       - "src/**"
       - "public/**"
+      - "scripts/**"
   workflow_dispatch:
-    inputs:
-      app_url:
-        description: "Public HTTPS URL of the deployed Falcon web app (optional; FALCON_APP_URL repository variable is used otherwise)"
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -25,25 +22,13 @@ concurrency:
 
 jobs:
   build-apk:
-    name: Build installable Android APK
+    name: Build standalone Android APK
     runs-on: ubuntu-latest
     env:
-      FALCON_APP_URL: ${{ inputs.app_url || vars.FALCON_APP_URL || 'https://falconv2-xconversionlabs-projects.vercel.app' }}
+      VITE_AUTH_ENABLED: "false"
     steps:
       - name: Check out source
         uses: actions/checkout@v4
-
-      - name: Validate app URL
-        shell: bash
-        run: |
-          if [[ -z "${FALCON_APP_URL}" ]]; then
-            echo "::error::Set the GitHub Actions repository variable FALCON_APP_URL to the deployed Falcon HTTPS URL, or provide app_url when running this workflow manually."
-            exit 1
-          fi
-          if [[ ! "${FALCON_APP_URL}" =~ ^https:// ]]; then
-            echo "::error::FALCON_APP_URL must be an HTTPS URL."
-            exit 1
-          fi
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -66,25 +51,31 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Install Capacitor Android tooling
-        run: npm install --no-save @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
+        run: npm install --no-save --no-audit --no-fund @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
 
-      - name: Create Android WebView wrapper
-        shell: bash
+      - name: Build Falcon as a local SPA
+        run: node scripts/with-app-env.mjs npx vite build
+
+      - name: Verify bundled app entry
         run: |
-          cat > capacitor.config.json <<EOF
+          test -s .output/public/index.html
+          if grep -Eqi 'falconv2-xconversionlabs-projects\.vercel\.app|server\.url' .output/public/index.html; then
+            echo "::error::The Android bundle must not point to the hosted website."
+            exit 1
+          fi
+
+      - name: Configure Capacitor for bundled assets
+        run: |
+          cat > capacitor.config.json <<'EOF'
           {
             "appId": "com.xconversionlab.falcon",
             "appName": "Falcon",
-            "webDir": "www",
-            "server": {
-              "url": "${FALCON_APP_URL}",
-              "cleartext": false,
-              "androidScheme": "https"
+            "webDir": ".output/public",
+            "android": {
+              "allowMixedContent": false
             }
           }
           EOF
-          mkdir -p www
-          printf '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body></body></html>' > www/index.html
           npx cap add android
           npx cap sync android
 
@@ -94,10 +85,10 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Upload APK
+      - name: Upload standalone APK
         uses: actions/upload-artifact@v4
         with:
-          name: falcon-android-debug-apk
+          name: falcon-standalone-android-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14

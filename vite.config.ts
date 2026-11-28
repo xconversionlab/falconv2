@@ -162,7 +162,12 @@ export default defineConfig(({ command, isPreview }) => ({
     // Dev-only /__app-env, read by scripts/check-auth-invariant.mjs.
     appEnvPlugin(),
     tailwindcss(),
-    tanstackStart(),
+    tanstackStart({
+      spa: {
+        enabled: true,
+        prerender: { outputPath: "/index.html" },
+      },
+    }),
     ...(command === "build" || isPreview
       ? [
           nitro({
