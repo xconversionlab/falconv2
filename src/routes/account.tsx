@@ -53,12 +53,12 @@ function AccountPage() {
         <Field label="Area">
           <input value={profile.area} onChange={(event) => setProfile({ area: event.target.value })} className={fieldClass} maxLength={40} />
         </Field>
-        <button type="submit" className={cn(press, "h-12 w-full rounded-control bg-navy font-extrabold text-surface")}>
+        <button type="submit" className={cn(press, "h-12 w-full rounded-control bg-navy font-extrabold text-surface shadow-[0_2px_8px_rgb(8_72_152_/_0.25)]")}>
           Save details
         </button>
       </form>
 
-      <div className="mx-4 overflow-hidden rounded-card border border-line bg-surface">
+      <div className="card-elevated mx-4 overflow-hidden rounded-card border border-line bg-surface">
         <Row to="/saved" icon={<Heart className="size-5" />} label="Saved ads" hint={String(saved)} />
         <Row to="/ads" icon={<LayoutGrid className="size-5" />} label="My ads" />
         <button type="button" onClick={() => setSafety((open) => !open)} className="flex h-14 w-full items-center gap-3 border-t border-line px-3 text-left font-extrabold">
@@ -75,7 +75,7 @@ function AccountPage() {
         ) : null}
       </div>
 
-      <section className="mx-4 mt-4 rounded-card bg-brand-soft p-4">
+      <section className="mx-4 mt-4 rounded-card bg-brand-soft p-4 shadow-[inset_0_0_0_1px_rgb(0_184_208_/_0.12)]">
         <h2 className="font-extrabold text-navy">About Falcon</h2>
         <p className="mt-1 text-sm font-semibold">
           A local classifieds board. Browse what is nearby, post what you are done with, and chat before you meet.
