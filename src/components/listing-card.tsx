@@ -16,7 +16,7 @@ function SaveButton({ id }: { id: string }) {
       onClick={() => toggleSaved(id)}
       className={cn(
         press,
-        "grid size-10 place-items-center rounded-full bg-surface text-ink shadow-sheet",
+        "grid size-10 place-items-center rounded-full bg-surface/95 text-ink shadow-sheet backdrop-blur-sm",
       )}
     >
       <Heart className={cn("size-5", saved && "fill-navy text-navy")} strokeWidth={1.75} />
@@ -30,7 +30,7 @@ export function ListingCard({ listing }: { listing: Listing }) {
       <Link
         to="/listing/$id"
         params={{ id: listing.id }}
-        className="block overflow-hidden rounded-card border border-line bg-surface"
+        className="card-elevated block overflow-hidden rounded-card border border-line bg-surface"
       >
         <div className="relative aspect-4/3 bg-brand-soft">
           {listing.images[0] ? (
@@ -41,21 +41,21 @@ export function ListingCard({ listing }: { listing: Listing }) {
             </div>
           )}
           {listing.status === "sold" ? (
-            <span className="absolute bottom-2 left-2 rounded-full bg-ink px-2 py-0.5 text-xs font-extrabold text-surface">
+            <span className="absolute bottom-2 left-2 rounded-full bg-ink/90 px-2.5 py-1 text-xs font-extrabold tracking-wide text-surface">
               Sold
             </span>
           ) : null}
         </div>
-        <div className="space-y-0.5 p-2.5">
+        <div className="space-y-1 p-3">
           <PriceTag listing={listing} className="block text-base text-ink" />
-          <h2 className="line-clamp-2 text-sm font-bold leading-snug">{listing.title}</h2>
+          <h2 className="line-clamp-2 text-sm font-bold leading-snug text-ink">{listing.title}</h2>
           <p className="truncate text-xs font-semibold text-muted">
             {listing.area}, {listing.city}
           </p>
           <p className="text-xs font-semibold text-muted">{postedAgo(listing.createdAt)}</p>
         </div>
       </Link>
-      <div className="absolute top-2 right-2">
+      <div className="absolute top-2.5 right-2.5">
         <SaveButton id={listing.id} />
       </div>
     </article>
@@ -68,7 +68,7 @@ export function ListingRow({ listing }: { listing: Listing }) {
       <Link
         to="/listing/$id"
         params={{ id: listing.id }}
-        className="flex gap-3 rounded-card border border-line bg-surface p-2"
+        className="card-elevated flex gap-3 rounded-card border border-line bg-surface p-2.5"
       >
         <div className="size-24 shrink-0 overflow-hidden rounded-control bg-brand-soft">
           {listing.images[0] ? (
@@ -79,10 +79,10 @@ export function ListingRow({ listing }: { listing: Listing }) {
             </div>
           )}
         </div>
-        <div className="min-w-0 flex-1 py-0.5 pr-8">
+        <div className="min-w-0 flex-1 py-0.5 pr-9">
           <PriceTag listing={listing} className="text-base text-ink" />
-          <h2 className="mt-0.5 line-clamp-2 text-sm font-bold leading-snug">{listing.title}</h2>
-          <p className="mt-1 truncate text-xs font-semibold text-muted">
+          <h2 className="mt-0.5 line-clamp-2 text-sm font-bold leading-snug text-ink">{listing.title}</h2>
+          <p className="mt-1.5 truncate text-xs font-semibold text-muted">
             {categoryLabel(listing.category)} · {listing.area}
           </p>
           <p className="text-xs font-semibold text-muted">
@@ -90,7 +90,7 @@ export function ListingRow({ listing }: { listing: Listing }) {
           </p>
         </div>
       </Link>
-      <div className="absolute top-2 right-2">
+      <div className="absolute top-2.5 right-2.5">
         <SaveButton id={listing.id} />
       </div>
     </article>
