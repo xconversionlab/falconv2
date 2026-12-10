@@ -80,12 +80,58 @@ jobs:
               "errorPath": "index.html"
             },
             "android": {
-              "allowMixedContent": false
+              "allowMixedContent": false,
+              "adjustMarginsForEdgeToEdge": "disable"
             }
           }
           CAP
           npx cap add android
           npx cap sync android
+          # Reserve real Android system-bar and cutout space for all WebView routes.
+          cat > android/app/src/main/java/com/xconversionlab/falcon/MainActivity.java <<'JAVA'
+          package com.xconversionlab.falcon;
+
+          import android.graphics.Color;
+          import android.graphics.drawable.GradientDrawable;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.view.View;
+          import android.view.Window;
+          import androidx.core.graphics.Insets;
+          import androidx.core.view.ViewCompat;
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  Window window = getWindow();
+                  WindowCompat.setDecorFitsSystemWindows(window, false);
+                  window.setStatusBarColor(Color.TRANSPARENT);
+                  window.setNavigationBarColor(Color.TRANSPARENT);
+                  if (Build.VERSION.SDK_INT >= 29) {
+                      window.setStatusBarContrastEnforced(false);
+                      window.setNavigationBarContrastEnforced(false);
+                  }
+                  WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
+                  controller.setAppearanceLightStatusBars(false);
+                  controller.setAppearanceLightNavigationBars(true);
+                  View content = findViewById(android.R.id.content);
+                  content.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                      new int[]{Color.rgb(10, 46, 88), Color.rgb(10, 46, 88), Color.WHITE, Color.WHITE}));
+                  ViewCompat.setOnApplyWindowInsetsListener(content, (view, insets) -> {
+                      Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+                      Insets keyboard = insets.getInsets(WindowInsetsCompat.Type.ime());
+                      view.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, keyboard.bottom));
+                      return WindowInsetsCompat.CONSUMED;
+                  });
+                  ViewCompat.requestApplyInsets(content);
+              }
+          }
+          JAVA
           test -s android/app/src/main/assets/capacitor.config.json
 
       - name: Build debug APK
