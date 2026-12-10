@@ -132,6 +132,34 @@ jobs:
               }
           }
           JAVA
+          # Use the client-supplied Falcon artwork already committed in public/.
+          python3 -m venv "$RUNNER_TEMP/falcon-icons"
+          "$RUNNER_TEMP/falcon-icons/bin/python" -m pip install --quiet Pillow
+          "$RUNNER_TEMP/falcon-icons/bin/python" - <<'PYICON'
+          from pathlib import Path
+          from PIL import Image
+          res = Path('android/app/src/main/res')
+          logo = Image.open('public/falcon-logo.png').convert('RGB')
+          for density, size, adaptive in [('mdpi',48,108),('hdpi',72,162),('xhdpi',96,216),('xxhdpi',144,324),('xxxhdpi',192,432)]:
+              folder = res / ('mipmap-' + density)
+              folder.mkdir(parents=True, exist_ok=True)
+              legacy = Image.new('RGB', (size,size), 'white')
+              scaled = logo.resize((size,size), Image.Resampling.LANCZOS)
+              legacy.paste(scaled, (0,0))
+              legacy.save(folder / 'ic_launcher.png')
+              legacy.save(folder / 'ic_launcher_round.png')
+              # Adaptive icons are masked by Android; keep the wordmark within the safe zone.
+              foreground = Image.new('RGBA', (adaptive,adaptive), (255,255,255,0))
+              side = round(adaptive * 0.68)
+              artwork = logo.resize((side,side), Image.Resampling.LANCZOS).convert('RGBA')
+              foreground.paste(artwork, ((adaptive-side)//2,(adaptive-side)//2))
+              foreground.save(folder / 'ic_launcher_foreground.png')
+          adaptive_dir = res / 'mipmap-anydpi-v26'
+          adaptive_dir.mkdir(parents=True, exist_ok=True)
+          xml = '<?xml version="1.0" encoding="utf-8"?><adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@android:color/white"/><foreground android:drawable="@mipmap/ic_launcher_foreground"/></adaptive-icon>'
+          for name in ['ic_launcher','ic_launcher_round']:
+              (adaptive_dir / (name + '.xml')).write_text(xml)
+          PYICON
           test -s android/app/src/main/assets/capacitor.config.json
 
       - name: Build debug APK
