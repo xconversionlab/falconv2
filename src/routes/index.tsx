@@ -1,5 +1,5 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ChevronDown, Heart, Search } from "lucide-react";
+import { ChevronDown, Heart, Search, Menu, Handshake } from "lucide-react";
 import { ListingGrid } from "@/components/listing-card";
 import { CategoryIcon, PriceTag, press } from "@/components/widgets";
 import { ALL_CITY, CATEGORIES, queryListings, type Listing } from "@/lib/market/catalog";
@@ -24,7 +24,16 @@ function HomePage() {
     <div className="min-h-full pb-4">
       <header className="sticky top-0 z-20 border-b border-line bg-paper/95 px-4 pt-3 pb-3 backdrop-blur-md">
         <div className="flex items-center justify-between">
-          <img src="/falcon-wordmark.png" alt="Falcon" className="h-8 w-auto" />
+          <div className="flex items-center gap-2">
+            <Link
+              to="/account"
+              aria-label="Open account menu"
+              className="grid size-10 place-items-center"
+            >
+              <Menu className="size-6" />
+            </Link>
+            <span className="text-2xl font-extrabold tracking-tight text-navy">Falcon</span>
+          </div>
           <Link
             to="/saved"
             aria-label="Saved ads"
@@ -51,18 +60,31 @@ function HomePage() {
         </Link>
       </header>
 
-      <div className="no-scrollbar flex gap-3 overflow-x-auto px-4 py-4">
+      <Link
+        to="/account"
+        search={{ section: "agency" }}
+        className="mx-4 mt-4 flex items-center gap-3 rounded-card bg-navy p-4 text-white"
+      >
+        <Handshake className="size-7 shrink-0" />
+        <div>
+          <strong>Become a Falcon Agency Partner</strong>
+          <p className="text-xs">Source products. Build your local resale business.</p>
+        </div>
+      </Link>
+      <div className="grid grid-cols-5 gap-2 px-4 py-4">
         {CATEGORIES.map((category) => (
           <Link
             key={category.slug}
             to="/category/$slug"
             params={{ slug: category.slug }}
-            className="flex w-[4.25rem] shrink-0 flex-col items-center gap-1.5"
+            className="flex min-w-0 flex-col items-center gap-1.5"
           >
             <span className="grid size-14 place-items-center rounded-card bg-brand-soft text-navy shadow-[inset_0_0_0_1px_rgb(0_184_208_/_0.12)]">
               <CategoryIcon slug={category.slug} className="size-6" />
             </span>
-            <span className="text-center text-[11px] font-extrabold leading-tight">{category.label}</span>
+            <span className="text-center text-[11px] font-extrabold leading-tight">
+              {category.label}
+            </span>
           </Link>
         ))}
       </div>
