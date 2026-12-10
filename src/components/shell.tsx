@@ -343,7 +343,7 @@ function BottomNav({ pathname, unread }: { pathname: string; unread: number }) {
           "flex flex-col items-center gap-0.5 pb-1 text-[11px] font-semibold text-muted",
         )}
       >
-        <span className="-mt-5 grid size-12 place-items-center rounded-full bg-navy text-surface shadow-fab ring-4 ring-paper">
+        <span className="-mt-5 grid size-14 place-items-center rounded-full bg-cyan-action text-navy shadow-fab ring-4 ring-surface">
           <Plus className="size-6" strokeWidth={2.25} />
         </span>
         {t("sell")}

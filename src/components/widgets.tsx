@@ -138,12 +138,10 @@ export function BrandMark({
   size?: "sm" | "md" | "lg";
   className?: string;
 }) {
-  const img = size === "lg" ? "size-10" : size === "sm" ? "size-7" : "size-8";
-  const word = size === "lg" ? "text-xl" : size === "sm" ? "text-base" : "text-[1.05rem]";
+  const width = size === "lg" ? "w-32" : size === "sm" ? "w-24" : "w-28";
   return (
-    <span className={cn("inline-flex min-w-0 items-center gap-2", className)}>
-      <img src="/falcon-logo.png" alt="" className={cn(img, "shrink-0 object-contain")} />
-      <span className={cn(word, "truncate font-semibold tracking-[-0.03em] text-navy")}>Falcon</span>
+    <span className={cn("inline-flex min-w-0 shrink-0 items-center", className)}>
+      <img src="/falcon-wordmark.png" alt="Falcon" className={cn(width, "h-auto object-contain")} />
     </span>
   );
 }

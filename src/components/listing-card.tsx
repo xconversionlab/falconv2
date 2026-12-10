@@ -41,10 +41,10 @@ function SaveButton({ id }: { id: string }) {
       onClick={() => void onToggle()}
       className={cn(
         press,
-        "grid size-9 place-items-center rounded-full bg-surface/95 text-ink shadow-card backdrop-blur-sm",
+        "grid size-10 place-items-center rounded-full bg-surface/95 text-ink shadow-card backdrop-blur-sm",
       )}
     >
-      <Heart className={cn("size-4.5", saved && "fill-navy text-navy")} strokeWidth={1.85} />
+      <Heart className={cn("size-5", saved && "fill-navy text-navy")} strokeWidth={1.85} />
     </button>
   );
 }
@@ -56,7 +56,7 @@ export function ListingCard({ listing }: { listing: Listing }) {
       <Link
         to="/listing/$id"
         params={{ id: listing.id }}
-        className="card-elevated block overflow-hidden rounded-card border border-line bg-surface"
+        className="card-elevated flex h-full flex-col overflow-hidden rounded-card border border-line bg-surface"
       >
         <div className="relative aspect-4/3 overflow-hidden bg-brand-soft">
           {listing.images[0] ? (
@@ -79,27 +79,27 @@ export function ListingCard({ listing }: { listing: Listing }) {
             </div>
           ) : null}
         </div>
-        <div className="space-y-1 p-3">
-          <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-muted">
-            <span className="truncate">{categoryLabel(listing.category)}</span>
-            {listing.featured ? (
-              <span className="shrink-0 rounded-full bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand">
-                {t("featured")}
-              </span>
-            ) : null}
-            {listing.verifiedByAgency ? (
-              <span className="shrink-0 rounded-full bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-navy">
-                {t("verified")}
-              </span>
-            ) : null}
-          </div>
-          <PriceTag listing={listing} className="block text-[0.95rem] text-ink" />
-          <h2 className="line-clamp-2 text-[13px] font-medium leading-snug text-ink">
+        <div className="flex flex-1 flex-col gap-1.5 px-3 py-3.5">
+          <PriceTag listing={listing} className="block text-base font-bold text-ink sm:text-lg" />
+          <h2 className="line-clamp-2 min-h-[2.5em] text-sm font-semibold leading-snug text-ink">
             {listing.title}
           </h2>
-          <p className="truncate text-[11px] text-muted">
-            {listing.area}, {listing.city} · {postedAgo(listing.createdAt)}
-          </p>
+          <p className="truncate text-xs text-muted sm:text-sm">{listing.area}, {listing.city}</p>
+          <p className="text-xs text-muted">{postedAgo(listing.createdAt)}</p>
+          {listing.featured || listing.verifiedByAgency ? (
+            <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] font-medium text-muted">
+              {listing.featured ? (
+                <span className="shrink-0 rounded-full bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand">
+                  {t("featured")}
+                </span>
+              ) : null}
+              {listing.verifiedByAgency ? (
+                <span className="shrink-0 rounded-full bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-navy">
+                  {t("verified")}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </Link>
       <div className="absolute top-2.5 right-2.5">
@@ -165,7 +165,7 @@ export function ListingRow({ listing }: { listing: Listing }) {
 
 export function ListingGrid({ items }: { items: Listing[] }) {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4">
+    <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4">
       {items.map((listing) => (
         <ListingCard key={listing.id} listing={listing} />
       ))}

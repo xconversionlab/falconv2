@@ -19,7 +19,7 @@ import { useMarket } from "@/lib/market/store";
 export const Route = createFileRoute("/")({ component: HomePage });
 
 function HomePage() {
-  const { t } = useT();
+  const { t, lang } = useT();
   const city = useMarket((state) => state.city);
   const listings = useMarket((state) => state.listings);
   const reported = useMarket((state) => state.reported);
@@ -43,53 +43,31 @@ function HomePage() {
 
   return (
     <div className="min-h-full">
-      {/* Mobile Header */}
-      <header className="sticky top-0 z-20 border-b border-line bg-surface/92 px-4 py-2.5 backdrop-blur-md md:hidden">
+      {/* Mobile Header — compact wordmark, location and full-width search */}
+      <header className="border-b border-line bg-paper px-4 pb-3 pt-3 md:hidden">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <BrandMark size="sm" />
-            <button
-              type="button"
-              onClick={() => setLocationOpen(true)}
-              className="flex h-8 min-w-0 items-center gap-1 rounded-full bg-paper px-2.5 text-left text-xs font-medium text-navy"
-            >
-              <MapPin className="size-3.5 shrink-0" />
-              <span className="max-w-24 truncate">{city}</span>
-              <ChevronDown className="size-3.5 shrink-0" />
-            </button>
-          </div>
-          <div className="flex items-center gap-1">
-            <Link
-              to="/search"
-              search={{
-                q: "",
-                cat: "",
-                sort: "new",
-                cond: "",
-                min: "",
-                max: "",
-                scope: "city",
-                verified: false,
-                negotiable: false,
-              }}
-              aria-label="Search Falcon"
-              className="grid size-11 place-items-center rounded-full text-ink"
-            >
-              <Search className="size-5" />
-            </Link>
-            <Link
-              to="/saved"
-              aria-label={t("saved")}
-              className="grid size-11 place-items-center rounded-full text-ink"
-            >
-              <Heart className="size-5" />
-            </Link>
-          </div>
+          <BrandMark size="lg" className="min-h-10" />
+          <Link to="/saved" aria-label={t("saved")} className="grid size-11 place-items-center rounded-full text-ink">
+            <Heart className="size-6" strokeWidth={1.9} />
+          </Link>
         </div>
+        <button type="button" onClick={() => setLocationOpen(true)} className="mt-1 flex min-h-10 items-center gap-1.5 text-left text-sm font-bold text-navy">
+          <span className="truncate">{city}</span>
+          <ChevronDown className="size-4 shrink-0" />
+        </button>
+        <Link
+          to="/search"
+          search={{ q: "", cat: "", sort: "new", cond: "", min: "", max: "", scope: "city", verified: false, negotiable: false }}
+          aria-label="Search Falcon"
+          className="mt-1 flex min-h-12 items-center gap-3 rounded-card border border-line bg-surface px-4 text-muted shadow-card"
+        >
+          <Search className="size-5 shrink-0 text-navy" />
+          <span className="truncate text-sm font-semibold">{lang === "en" ? "Search mobiles, cars, sofas" : t("searchPlaceholder")}</span>
+        </Link>
       </header>
 
-      <div className="mx-auto w-full min-w-0 max-w-7xl space-y-8 px-4 pt-4 md:px-6 md:pt-8">
-        <section className="grid min-w-0 items-stretch gap-6 lg:grid-cols-12">
+      <div className="mx-auto w-full min-w-0 max-w-7xl flex flex-col gap-6 px-4 pt-4 md:gap-8 md:px-6 md:pt-8">
+        <section className="hidden min-w-0 items-stretch gap-6 md:grid lg:grid-cols-12">
           <div className="flex min-w-0 flex-col justify-between rounded-card border border-line bg-surface p-5 sm:p-6 lg:col-span-7 lg:p-8">
             <div className="min-w-0">
               <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
@@ -195,7 +173,7 @@ function HomePage() {
 
         {/* Categories */}
         <section>
-          <div className="mb-3 flex items-baseline justify-between">
+          <div className="mb-3 hidden items-baseline justify-between md:flex">
             <h2 className="text-base font-semibold tracking-tight text-ink sm:text-lg">{t("browseCategories")}</h2>
             <Link
               to="/search"
@@ -215,20 +193,20 @@ function HomePage() {
               {t("allIndiaCatalog")}
             </Link>
           </div>
-          <div className="no-scrollbar -mx-4 flex w-[calc(100%+2rem)] max-w-none gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:w-auto sm:grid-cols-5 sm:gap-3 sm:overflow-visible sm:px-0 lg:grid-cols-10">
+          <div className="no-scrollbar -mx-4 flex w-[calc(100%+2rem)] max-w-none gap-4 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:w-auto sm:grid-cols-5 sm:gap-3 sm:overflow-visible sm:px-0 lg:grid-cols-10">
             {CATEGORIES.map((category) => (
               <Link
                 key={category.slug}
                 to="/category/$slug"
                 params={{ slug: category.slug }}
                 className={cnPress(
-                  "flex w-[4.6rem] shrink-0 flex-col items-center gap-2 rounded-card border border-line bg-surface px-1.5 py-3 text-center transition-colors hover:border-navy/25 sm:w-auto",
+                  "flex w-[4.4rem] shrink-0 flex-col items-center gap-1.5 rounded-card text-center transition-colors sm:w-auto sm:border sm:border-line sm:bg-surface sm:px-1.5 sm:py-3",
                 )}
               >
-                <span className="grid size-10 place-items-center rounded-full bg-brand-soft text-navy">
-                  <CategoryIcon slug={category.slug} className="size-5" />
+                <span className="grid size-14 place-items-center rounded-[1.25rem] border border-[#cde9ee] bg-brand-soft text-navy sm:size-10 sm:rounded-full">
+                  <CategoryIcon slug={category.slug} className="size-6 sm:size-5" />
                 </span>
-                <span className="w-full truncate text-[11px] font-medium text-ink">
+                <span className="w-full text-xs font-bold leading-snug text-ink sm:truncate sm:text-[11px]">
                   {category.label}
                 </span>
               </Link>
@@ -238,7 +216,7 @@ function HomePage() {
 
         {/* Featured & Agency Verified */}
         {featured.length > 0 ? (
-          <section>
+          <section className="order-3 md:order-none">
             <div className="mb-3 flex items-baseline justify-between">
               <div>
                 <h2 className="text-base font-semibold tracking-tight text-ink sm:text-lg">
@@ -294,6 +272,17 @@ function HomePage() {
               </Link>
             </div>
           )}
+        </section>
+
+        {/* Compact mobile services keep all current Falcon features accessible. */}
+        <section className="order-2 grid grid-cols-2 gap-2.5 md:hidden" aria-label="Falcon services">
+          <Link to="/search" search={{ q: "", cat: "", sort: "new", cond: "", min: "", max: "", scope: "all", verified: false, negotiable: false }} className="col-span-2 flex items-center justify-between rounded-control border border-line bg-surface px-3 py-3 text-sm font-semibold text-navy">
+            {t("allIndiaCatalog")} <ArrowRight className="size-4" />
+          </Link>
+          <VerticalTile to="/real-estate" icon={<Building2 className="size-5 text-navy" />} title={t("realEstate")} meta={`${properties.length} listed`} />
+          <VerticalTile to="/agency" icon={<Handshake className="size-5 text-navy" />} title={t("agency")} meta="Partner desk" />
+          <VerticalTile to="/premium" icon={<Crown className="size-5 text-navy" />} title={t("premium")} meta="Elite & Boosts" />
+          <VerticalTile to="/saved" icon={<Heart className="size-5 text-navy" />} title={t("saved")} meta={`${totalSaved} saved`} />
         </section>
 
         {/* Further Away */}
@@ -371,7 +360,7 @@ function FeaturedCard({ listing }: { listing: Listing }) {
 function SectionTitle({ title, count }: { title: string; count: number }) {
   return (
     <div className="mb-3 flex items-baseline justify-between">
-      <h2 className="text-base font-semibold tracking-tight text-ink sm:text-lg">{title}</h2>
+      <h2 className="text-lg font-bold tracking-tight text-ink sm:text-xl">{title}</h2>
       <span className="text-xs font-medium text-muted tabular-nums">
         {count} {count === 1 ? "ad" : "ads"}
       </span>

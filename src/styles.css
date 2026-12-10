@@ -4,23 +4,24 @@
   --font-sans: "Instrument Sans", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-desk: #ece8e1;
-  --color-paper: #f6f4f0;
+  --color-desk: #e2f0f4;
+  --color-paper: #f0f8fb;
   --color-surface: #ffffff;
-  --color-ink: #14181f;
-  --color-muted: #5c6570;
-  --color-line: #e4dfd6;
-  --color-brand: #0c7c92;
-  --color-brand-soft: #e7f3f6;
+  --color-ink: #101e30;
+  --color-muted: #52616d;
+  --color-line: #d9e5eb;
+  --color-brand: #00839b;
+  --color-cyan-action: #06b4cc;
+  --color-brand-soft: #e1f5f8;
   --color-navy: #0a3d7a;
 
   --container-phone: 27rem;
   --radius-card: 1.125rem;
   --radius-control: 0.75rem;
   --shadow-sheet: 0 18px 50px rgb(20 24 31 / 0.16);
-  --shadow-card: 0 1px 2px rgb(20 24 31 / 0.04);
+  --shadow-card: 0 2px 6px rgb(16 45 67 / 0.06), 0 6px 16px rgb(16 45 67 / 0.035);
   --shadow-card-hover: 0 10px 28px rgb(20 24 31 / 0.08);
-  --shadow-fab: 0 8px 18px rgb(10 61 122 / 0.28);
+  --shadow-fab: 0 8px 22px rgb(0 168 193 / 0.30);
 }
 
 @layer base {
