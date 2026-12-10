@@ -22,11 +22,11 @@ concurrency:
 
 jobs:
   build-apk:
-    name: Build standalone Android APK
+    name: Build connected Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      VITE_AUTH_ENABLED: "false"
+      FALCON_APP_URL: "https://falconv2-alpha.vercel.app"
 
     steps:
       - name: Check out source
@@ -63,27 +63,21 @@ jobs:
       - name: Install Capacitor Android tooling
         run: npm install --no-save --no-audit --no-fund @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
 
-      - name: Build Falcon as a local SPA
-        env:
-          VERCEL: "1"
-        run: node scripts/with-app-env.mjs npx vite build
-
-      - name: Verify bundled app entry
+      - name: Configure connected Android application
         run: |
-          test -s .vercel/output/static/index.html
-          echo "Verified local SPA entry:"
-          ls -lh .vercel/output/static/index.html
-          find .vercel/output/static -maxdepth 2 -type f | head -30
-
-      - name: Configure Capacitor for bundled assets
-        run: |
+          mkdir -p android-web
+          cat > android-web/index.html <<'HTML'
+          <!doctype html><html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Falcon</title><body style="font-family:system-ui;padding:24px"><h1>Falcon</h1><p>Connection unavailable. Check your internet connection and reopen Falcon.</p></body></html>
+          HTML
           cat > capacitor.config.json <<'CAP'
           {
             "appId": "com.xconversionlab.falcon",
             "appName": "Falcon",
-            "webDir": ".vercel/output/static",
+            "webDir": "android-web",
             "server": {
-              "androidScheme": "https"
+              "url": "https://falconv2-alpha.vercel.app",
+              "cleartext": false,
+              "errorPath": "index.html"
             },
             "android": {
               "allowMixedContent": false
@@ -92,6 +86,7 @@ jobs:
           CAP
           npx cap add android
           npx cap sync android
+          test -s android/app/src/main/assets/capacitor.config.json
 
       - name: Build debug APK
         run: |
@@ -130,7 +125,7 @@ jobs:
             echo "| --- | --- |"
             echo "| File | \`${{ steps.stage.outputs.apk }}\` |"
             echo "| Commit | \`${{ github.sha }}\` |"
-            echo "| Auth | disabled for offline APK (\`VITE_AUTH_ENABLED=false\`) |"
+            echo "| Auth | live HTTPS backend, same-origin sessions |"
             echo ""
             echo "Install on a device or emulator with:"
             echo ""

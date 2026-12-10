@@ -312,6 +312,9 @@ export const simulatePremiumCheckoutServer = createServerFn({ method: "POST" })
       settings.featured_fee_inr,
     );
 
+    if (process.env.DATABASE_URL || process.env.FALCON_ALLOW_LOCAL_SIMULATION !== "true") {
+      throw new Error("Payment checkout is not enabled. No payment or entitlement has been created.");
+    }
     const orderId = `SIM-${Date.now().toString(36).toUpperCase()}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
     await sql`
       insert into premium_orders (id, user_id, items_json, subtotal, gst, total, payment_method, status)

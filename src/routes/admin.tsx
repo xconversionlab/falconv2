@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { signOut } from "@/lib/auth/client";
+import { claimOwner } from "@/lib/market/owner-api";
 import { FalconSignIn } from "@/components/falcon-sign-in";
 import { ScreenHeader, fieldClass, press } from "@/components/widgets";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -63,6 +65,7 @@ function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [invite, setInvite] = useState("");
 
   const [bannerDraft, setBannerDraft] = useState("");
   const [commissionDraft, setCommissionDraft] = useState("6");
@@ -118,7 +121,7 @@ function AdminPage() {
       <div className="mx-auto max-w-md px-4 py-12">
         <div className="mb-4 flex items-center gap-2 text-navy">
           <Lock className="size-5" />
-          <h1 className="text-lg font-bold">Super Admin Sign In Required</h1>
+          <h1 className="text-lg font-bold">Falcon Super Admin · Register or Sign In</h1>
         </div>
         <FalconSignIn />
       </div>
@@ -134,6 +137,15 @@ function AdminPage() {
           <p className="mt-1 text-sm text-muted">
             Super Admin permissions are required to access Falcon governance tools.
           </p>
+          <form className="mt-5 space-y-3 text-left" onSubmit={async e => {
+            e.preventDefault(); setBusy(true);
+            try { await claimOwner({data:{token:invite}}); setInvite(""); await load(); toast.success("Owner access activated"); }
+            catch(err) { toast.error(err instanceof Error ? err.message : "Invitation failed"); }
+            finally { setBusy(false); }
+          }}>
+            <label className="block text-sm font-bold">One-time owner invitation<input className={fieldClass} type="password" required value={invite} onChange={e=>setInvite(e.target.value)} autoComplete="off"/></label>
+            <button disabled={busy} className="w-full rounded-control bg-navy p-3 font-bold text-white">Activate owner access</button>
+          </form>
           <Link
             to="/"
             className="mt-5 inline-flex h-10 items-center rounded-control bg-navy px-4 text-xs font-semibold text-surface"
@@ -178,7 +190,7 @@ function AdminPage() {
             </p>
           </div>
           <div className="rounded-control border border-line bg-surface px-3.5 py-2 text-xs font-medium text-muted">
-            Signed in as verified Admin ({user.primaryEmail ?? data.currentAdminId})
+            Signed in as Admin ({user.primaryEmail ?? data.currentAdminId}) <button type="button" className="ml-3 underline" onClick={()=>void signOut("/admin")}>Sign out</button>
           </div>
         </div>
 

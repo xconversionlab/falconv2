@@ -324,6 +324,9 @@ export const requestAgencyPayout = createServerFn({ method: "POST" })
       context.bearerToken,
     );
 
+    if (process.env.DATABASE_URL || process.env.FALCON_ALLOW_LOCAL_SIMULATION !== "true") {
+      throw new Error("Payouts are not enabled. No payout request has been created.");
+    }
     const existing = await sql<{ id: string }>`
       select id::text as id from agency_payouts where idempotency_key = ${data.idempotencyKey}
     `;

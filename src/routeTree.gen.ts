@@ -11,8 +11,12 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountRouteImport } from './routes/account'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AdsRouteImport } from './routes/ads'
+import { Route as AgencyRouteImport } from './routes/agency'
 import { Route as ChatsRouteImport } from './routes/chats'
+import { Route as PremiumRouteImport } from './routes/premium'
+import { Route as RealEstateRouteImport } from './routes/real-estate'
 import { Route as SavedRouteImport } from './routes/saved'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as SellRouteImport } from './routes/sell'
@@ -20,6 +24,7 @@ import { Route as CategorySlugRouteImport } from './routes/category.$slug'
 import { Route as ChatsIndexRouteImport } from './routes/chats.index'
 import { Route as ChatsIdRouteImport } from './routes/chats.$id'
 import { Route as ListingIdRouteImport } from './routes/listing.$id'
+import { Route as PropertyIdRouteImport } from './routes/property.$id'
 import { Route as SellerIdRouteImport } from './routes/seller.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
@@ -33,14 +38,34 @@ const AccountRoute = AccountRouteImport.update({
   path: '/account',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdsRoute = AdsRouteImport.update({
   id: '/ads',
   path: '/ads',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AgencyRoute = AgencyRouteImport.update({
+  id: '/agency',
+  path: '/agency',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ChatsRoute = ChatsRouteImport.update({
   id: '/chats',
   path: '/chats',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PremiumRoute = PremiumRouteImport.update({
+  id: '/premium',
+  path: '/premium',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RealEstateRoute = RealEstateRouteImport.update({
+  id: '/real-estate',
+  path: '/real-estate',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SavedRoute = SavedRouteImport.update({
@@ -78,6 +103,11 @@ const ListingIdRoute = ListingIdRouteImport.update({
   path: '/listing/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PropertyIdRoute = PropertyIdRouteImport.update({
+  id: '/property/$id',
+  path: '/property/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SellerIdRoute = SellerIdRouteImport.update({
   id: '/seller/$id',
   path: '/seller/$id',
@@ -92,14 +122,19 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/admin': typeof AdminRoute
   '/ads': typeof AdsRoute
+  '/agency': typeof AgencyRoute
   '/chats': typeof ChatsRouteWithChildren
+  '/premium': typeof PremiumRoute
+  '/real-estate': typeof RealEstateRoute
   '/saved': typeof SavedRoute
   '/search': typeof SearchRoute
   '/sell': typeof SellRoute
   '/category/$slug': typeof CategorySlugRoute
   '/chats/$id': typeof ChatsIdRoute
   '/listing/$id': typeof ListingIdRoute
+  '/property/$id': typeof PropertyIdRoute
   '/seller/$id': typeof SellerIdRoute
   '/chats/': typeof ChatsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -107,13 +142,18 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/admin': typeof AdminRoute
   '/ads': typeof AdsRoute
+  '/agency': typeof AgencyRoute
+  '/premium': typeof PremiumRoute
+  '/real-estate': typeof RealEstateRoute
   '/saved': typeof SavedRoute
   '/search': typeof SearchRoute
   '/sell': typeof SellRoute
   '/category/$slug': typeof CategorySlugRoute
   '/chats/$id': typeof ChatsIdRoute
   '/listing/$id': typeof ListingIdRoute
+  '/property/$id': typeof PropertyIdRoute
   '/seller/$id': typeof SellerIdRoute
   '/chats': typeof ChatsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -122,14 +162,19 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/admin': typeof AdminRoute
   '/ads': typeof AdsRoute
+  '/agency': typeof AgencyRoute
   '/chats': typeof ChatsRouteWithChildren
+  '/premium': typeof PremiumRoute
+  '/real-estate': typeof RealEstateRoute
   '/saved': typeof SavedRoute
   '/search': typeof SearchRoute
   '/sell': typeof SellRoute
   '/category/$slug': typeof CategorySlugRoute
   '/chats/$id': typeof ChatsIdRoute
   '/listing/$id': typeof ListingIdRoute
+  '/property/$id': typeof PropertyIdRoute
   '/seller/$id': typeof SellerIdRoute
   '/chats/': typeof ChatsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -139,14 +184,19 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/account'
+    | '/admin'
     | '/ads'
+    | '/agency'
     | '/chats'
+    | '/premium'
+    | '/real-estate'
     | '/saved'
     | '/search'
     | '/sell'
     | '/category/$slug'
     | '/chats/$id'
     | '/listing/$id'
+    | '/property/$id'
     | '/seller/$id'
     | '/chats/'
     | '/api/auth/$'
@@ -154,13 +204,18 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/account'
+    | '/admin'
     | '/ads'
+    | '/agency'
+    | '/premium'
+    | '/real-estate'
     | '/saved'
     | '/search'
     | '/sell'
     | '/category/$slug'
     | '/chats/$id'
     | '/listing/$id'
+    | '/property/$id'
     | '/seller/$id'
     | '/chats'
     | '/api/auth/$'
@@ -168,14 +223,19 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/account'
+    | '/admin'
     | '/ads'
+    | '/agency'
     | '/chats'
+    | '/premium'
+    | '/real-estate'
     | '/saved'
     | '/search'
     | '/sell'
     | '/category/$slug'
     | '/chats/$id'
     | '/listing/$id'
+    | '/property/$id'
     | '/seller/$id'
     | '/chats/'
     | '/api/auth/$'
@@ -184,13 +244,18 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AccountRoute: typeof AccountRoute
+  AdminRoute: typeof AdminRoute
   AdsRoute: typeof AdsRoute
+  AgencyRoute: typeof AgencyRoute
   ChatsRoute: typeof ChatsRouteWithChildren
+  PremiumRoute: typeof PremiumRoute
+  RealEstateRoute: typeof RealEstateRoute
   SavedRoute: typeof SavedRoute
   SearchRoute: typeof SearchRoute
   SellRoute: typeof SellRoute
   CategorySlugRoute: typeof CategorySlugRoute
   ListingIdRoute: typeof ListingIdRoute
+  PropertyIdRoute: typeof PropertyIdRoute
   SellerIdRoute: typeof SellerIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
@@ -211,6 +276,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/ads': {
       id: '/ads'
       path: '/ads'
@@ -218,11 +290,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/agency': {
+      id: '/agency'
+      path: '/agency'
+      fullPath: '/agency'
+      preLoaderRoute: typeof AgencyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/chats': {
       id: '/chats'
       path: '/chats'
       fullPath: '/chats'
       preLoaderRoute: typeof ChatsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/premium': {
+      id: '/premium'
+      path: '/premium'
+      fullPath: '/premium'
+      preLoaderRoute: typeof PremiumRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/real-estate': {
+      id: '/real-estate'
+      path: '/real-estate'
+      fullPath: '/real-estate'
+      preLoaderRoute: typeof RealEstateRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/saved': {
@@ -274,6 +367,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ListingIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/property/$id': {
+      id: '/property/$id'
+      path: '/property/$id'
+      fullPath: '/property/$id'
+      preLoaderRoute: typeof PropertyIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/seller/$id': {
       id: '/seller/$id'
       path: '/seller/$id'
@@ -306,13 +406,18 @@ const ChatsRouteWithChildren = ChatsRoute._addFileChildren(ChatsRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountRoute: AccountRoute,
+  AdminRoute: AdminRoute,
   AdsRoute: AdsRoute,
+  AgencyRoute: AgencyRoute,
   ChatsRoute: ChatsRouteWithChildren,
+  PremiumRoute: PremiumRoute,
+  RealEstateRoute: RealEstateRoute,
   SavedRoute: SavedRoute,
   SearchRoute: SearchRoute,
   SellRoute: SellRoute,
   CategorySlugRoute: CategorySlugRoute,
   ListingIdRoute: ListingIdRoute,
+  PropertyIdRoute: PropertyIdRoute,
   SellerIdRoute: SellerIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
