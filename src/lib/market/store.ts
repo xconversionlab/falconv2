@@ -3,8 +3,6 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import {
   BUYER_NAMES,
   DEFAULT_PROFILE,
-  SEED_LISTINGS,
-  SEED_THREADS,
   inquiryFor,
   type ChatMessage,
   type Listing,
@@ -43,8 +41,8 @@ type MarketState = {
 };
 
 const fresh = () => ({
-  listings: SEED_LISTINGS,
-  threads: SEED_THREADS,
+  listings: [] as Listing[],
+  threads: [] as Thread[],
   saved: [] as string[],
   reported: [] as string[],
   city: "Mumbai",
@@ -184,7 +182,7 @@ export const useMarket = create<MarketState>()(
       reset: () => set(fresh()),
     }),
     {
-      name: "falcon-market-v1",
+      name: "falcon-market-v2-clean",
       storage: createJSONStorage(() => localStorage),
       skipHydration: true,
       partialize: (state) => ({
