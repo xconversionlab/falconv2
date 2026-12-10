@@ -10,7 +10,7 @@ import {
   Search,
 } from "lucide-react";
 import { ListingGrid } from "@/components/listing-card";
-import { CategoryIcon, PriceTag, press } from "@/components/widgets";
+import { BrandMark, CategoryIcon, ListingSkeletonGrid, PriceTag, press } from "@/components/widgets";
 import { ALL_CITY, CATEGORIES, queryListings, type Listing } from "@/lib/market/catalog";
 import { useT } from "@/lib/market/i18n";
 import { MEDIA } from "@/lib/market/media";
@@ -44,17 +44,17 @@ function HomePage() {
   return (
     <div className="min-h-full">
       {/* Mobile Header */}
-      <header className="sticky top-0 z-20 border-b border-line bg-surface/95 px-4 py-2.5 backdrop-blur-md md:hidden">
+      <header className="sticky top-0 z-20 border-b border-line bg-surface/92 px-4 py-2.5 backdrop-blur-md md:hidden">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="text-lg font-extrabold tracking-tight text-navy">Falcon</span>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <BrandMark size="sm" />
             <button
               type="button"
               onClick={() => setLocationOpen(true)}
-              className="flex min-h-10 items-center gap-1 text-left text-xs font-semibold text-navy truncate"
+              className="flex h-8 min-w-0 items-center gap-1 rounded-full bg-paper px-2.5 text-left text-xs font-medium text-navy"
             >
               <MapPin className="size-3.5 shrink-0" />
-              <span className="truncate">{city}</span>
+              <span className="max-w-24 truncate">{city}</span>
               <ChevronDown className="size-3.5 shrink-0" />
             </button>
           </div>
@@ -88,27 +88,28 @@ function HomePage() {
         </div>
       </header>
 
-      <div className="mx-auto max-w-7xl space-y-8 px-4 pt-4 md:px-6 md:pt-8">
-        {/* Hero & Search Showcase */}
-        <section className="grid items-stretch gap-6 lg:grid-cols-12">
-          <div className="flex flex-col justify-between rounded-card border border-line bg-surface p-6 lg:col-span-7 lg:p-8">
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs font-semibold tracking-wide text-navy">{t("heroTag")}</p>
+      <div className="mx-auto w-full min-w-0 max-w-7xl space-y-8 px-4 pt-4 md:px-6 md:pt-8">
+        <section className="grid min-w-0 items-stretch gap-6 lg:grid-cols-12">
+          <div className="flex min-w-0 flex-col justify-between rounded-card border border-line bg-surface p-5 sm:p-6 lg:col-span-7 lg:p-8">
+            <div className="min-w-0">
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+                <p className="min-w-0 text-[11px] font-semibold tracking-[0.08em] text-navy uppercase">
+                  {t("heroTag")}
+                </p>
                 <button
                   type="button"
                   onClick={() => setLocationOpen(true)}
-                  className="hidden items-center gap-1.5 rounded-control border border-line bg-paper px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-desk md:inline-flex"
+                  className="hidden items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-desk md:inline-flex"
                 >
                   <MapPin className="size-3.5 text-navy" />
                   <span>{city}</span>
                   <ChevronDown className="size-3.5 text-muted" />
                 </button>
               </div>
-              <h1 className="mt-3 max-w-2xl text-2xl font-extrabold tracking-tight text-ink sm:text-3xl lg:text-4xl">
+              <h1 className="mt-3 max-w-full text-[1.65rem] leading-[1.15] font-semibold tracking-tight text-balance text-ink sm:text-3xl">
                 {t("heroTitle")}
               </h1>
-              <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-muted sm:text-base">
+              <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted sm:text-[0.95rem]">
                 {t("heroBody")}
               </p>
             </div>
@@ -127,7 +128,7 @@ function HomePage() {
                   verified: false,
                   negotiable: false,
                 }}
-                className="flex h-12 items-center gap-3 rounded-control border border-line bg-paper px-4 text-sm font-medium text-muted transition-colors hover:border-navy/40"
+                className="flex h-12 items-center gap-3 rounded-full border border-line bg-paper px-4 text-sm text-muted transition-colors hover:border-navy/30"
               >
                 <Search className="size-4 shrink-0 text-navy" />
                 <span className="truncate">
@@ -177,12 +178,12 @@ function HomePage() {
               referrerPolicy="no-referrer"
               className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-ink/85 via-ink/25 to-transparent" />
+            <div className="absolute inset-0 bg-linear-to-t from-ink/75 via-ink/15 to-ink/5" />
             <div className="absolute inset-x-0 bottom-0 p-6 text-surface">
-              <p className="text-xs font-semibold text-brand-soft">
-                Falcon Real Estate · OpenStreetMap
+              <p className="text-[11px] font-semibold tracking-[0.12em] text-brand-soft uppercase">
+                Falcon Real Estate
               </p>
-              <h2 className="mt-1 text-xl font-bold tracking-tight">
+              <h2 className="mt-1.5 text-xl font-semibold tracking-tight">
                 Explore residential, commercial & land inventory
               </h2>
               <span className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-surface">
@@ -195,7 +196,7 @@ function HomePage() {
         {/* Categories */}
         <section>
           <div className="mb-3 flex items-baseline justify-between">
-            <h2 className="text-lg font-bold tracking-tight text-ink">{t("browseCategories")}</h2>
+            <h2 className="text-base font-semibold tracking-tight text-ink sm:text-lg">{t("browseCategories")}</h2>
             <Link
               to="/search"
               search={{
@@ -214,20 +215,20 @@ function HomePage() {
               {t("allIndiaCatalog")}
             </Link>
           </div>
-          <div className="grid grid-cols-5 gap-2 sm:grid-cols-10 sm:gap-3">
+          <div className="no-scrollbar -mx-4 flex w-[calc(100%+2rem)] max-w-none gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:w-auto sm:grid-cols-5 sm:gap-3 sm:overflow-visible sm:px-0 lg:grid-cols-10">
             {CATEGORIES.map((category) => (
               <Link
                 key={category.slug}
                 to="/category/$slug"
                 params={{ slug: category.slug }}
                 className={cnPress(
-                  "flex flex-col items-center gap-2 rounded-card border border-line bg-surface p-2.5 text-center transition-colors hover:border-navy/40",
+                  "flex w-[4.6rem] shrink-0 flex-col items-center gap-2 rounded-card border border-line bg-surface px-1.5 py-3 text-center transition-colors hover:border-navy/25 sm:w-auto",
                 )}
               >
-                <span className="grid size-10 place-items-center rounded-control bg-brand-soft text-navy">
+                <span className="grid size-10 place-items-center rounded-full bg-brand-soft text-navy">
                   <CategoryIcon slug={category.slug} className="size-5" />
                 </span>
-                <span className="w-full truncate text-[11px] font-semibold text-ink">
+                <span className="w-full truncate text-[11px] font-medium text-ink">
                   {category.label}
                 </span>
               </Link>
@@ -240,7 +241,7 @@ function HomePage() {
           <section>
             <div className="mb-3 flex items-baseline justify-between">
               <div>
-                <h2 className="text-lg font-bold tracking-tight text-ink">
+                <h2 className="text-base font-semibold tracking-tight text-ink sm:text-lg">
                   {t("featuredInspected")}
                 </h2>
                 <p className="text-xs text-muted">
@@ -254,7 +255,7 @@ function HomePage() {
                 {t("boostAd")}
               </Link>
             </div>
-            <div className="no-scrollbar flex gap-3.5 overflow-x-auto pb-2 lg:grid lg:grid-cols-6 lg:overflow-visible">
+            <div className="no-scrollbar -mx-4 flex w-[calc(100%+2rem)] gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:grid lg:w-auto lg:grid-cols-6 lg:gap-3.5 lg:overflow-visible lg:px-0">
               {featured.map((listing) => (
                 <FeaturedCard key={listing.id} listing={listing} />
               ))}
@@ -269,9 +270,7 @@ function HomePage() {
             count={local.length}
           />
           {hydrating && local.length === 0 ? (
-            <div className="rounded-card border border-line bg-surface p-6 text-sm text-muted">
-              Loading marketplace listings…
-            </div>
+            <ListingSkeletonGrid />
           ) : local.length ? (
             <ListingGrid items={local} />
           ) : (
@@ -324,7 +323,7 @@ function VerticalTile({
     <Link
       to={to}
       className={cnPress(
-        "flex flex-col justify-between rounded-control border border-line bg-paper p-3 transition-colors hover:border-navy/40 hover:bg-surface",
+        "flex min-h-[5.5rem] flex-col justify-between rounded-control border border-line bg-paper p-3 transition-colors hover:border-navy/25 hover:bg-surface",
       )}
     >
       <div className="flex items-center justify-between">
@@ -332,7 +331,7 @@ function VerticalTile({
         <ArrowRight className="size-3.5 text-muted" />
       </div>
       <div className="mt-2">
-        <p className="truncate text-xs font-bold text-ink">{title}</p>
+        <p className="truncate text-xs font-semibold text-ink">{title}</p>
         <p className="truncate text-[11px] text-muted">{meta}</p>
       </div>
     </Link>
@@ -372,8 +371,8 @@ function FeaturedCard({ listing }: { listing: Listing }) {
 function SectionTitle({ title, count }: { title: string; count: number }) {
   return (
     <div className="mb-3 flex items-baseline justify-between">
-      <h2 className="text-lg font-bold tracking-tight text-ink">{title}</h2>
-      <span className="font-mono text-xs font-medium text-muted tabular-nums">
+      <h2 className="text-base font-semibold tracking-tight text-ink sm:text-lg">{title}</h2>
+      <span className="text-xs font-medium text-muted tabular-nums">
         {count} {count === 1 ? "ad" : "ads"}
       </span>
     </div>

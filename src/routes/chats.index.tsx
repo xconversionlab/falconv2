@@ -2,7 +2,7 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { MessageCircle } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { FalconSignIn } from "@/components/falcon-sign-in";
-import { Avatar, EmptyState, TextLink } from "@/components/widgets";
+import { Avatar, EmptyState, Skeleton, TextLink } from "@/components/widgets";
 import { postedAgo, type Thread } from "@/lib/market/catalog";
 import { useT } from "@/lib/market/i18n";
 import { listThreadsServer } from "@/lib/market/marketplace-api";
@@ -56,11 +56,23 @@ function ChatsPage() {
   return (
     <div className="min-h-full pb-10">
       <div className="mx-auto max-w-4xl md:px-6 md:py-8">
-        <header className="sticky top-0 z-20 border-b border-line bg-paper/95 px-4 py-4 backdrop-blur-md md:static md:rounded-t-card md:border md:bg-surface">
-          <h1 className="text-xl font-bold text-ink">{t("messages")}</h1>
+        <header className="sticky top-0 z-20 border-b border-line bg-surface/92 px-4 py-4 backdrop-blur-md md:static md:rounded-t-card md:border md:bg-surface">
+          <p className="text-[11px] font-semibold tracking-[0.12em] text-navy uppercase">Falcon</p>
+          <h1 className="text-xl font-semibold tracking-tight text-ink">{t("messages")}</h1>
         </header>
         {loading ? (
-          <p className="p-6 text-sm text-muted">Loading conversations…</p>
+          <ul className="divide-y divide-line md:border-x md:border-b md:border-line md:bg-surface" aria-busy="true">
+            {Array.from({ length: 5 }).map((_, index) => (
+              <li key={index} className="flex items-center gap-3 px-4 py-3.5">
+                <Skeleton className="size-11 rounded-full" />
+                <span className="min-w-0 flex-1 space-y-2">
+                  <Skeleton className="h-3 w-28" />
+                  <Skeleton className="h-3 w-40" />
+                  <Skeleton className="h-3 w-full" />
+                </span>
+              </li>
+            ))}
+          </ul>
         ) : ordered.length === 0 ? (
           <EmptyState
             icon={<MessageCircle className="size-7" />}
@@ -79,7 +91,7 @@ function ChatsPage() {
                     to="/chats/$id"
                     params={{ id: thread.id }}
                     search={{ draft: "" }}
-                    className="flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-paper"
+                    className="flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-paper active:bg-desk"
                   >
                     <Avatar name={name} />
                     <span className="min-w-0 flex-1">

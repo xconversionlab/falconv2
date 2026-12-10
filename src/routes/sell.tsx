@@ -183,7 +183,7 @@ function SellPage() {
 
       <div className="mx-auto max-w-2xl px-4 py-4 md:py-8">
         <div className="hidden items-center justify-between pb-4 md:flex">
-          <h1 className="text-2xl font-bold text-ink">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">
             {edit ? "Edit Listing" : "Post on Falcon Marketplace"}
           </h1>
           {step > 0 ? (

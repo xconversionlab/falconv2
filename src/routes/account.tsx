@@ -29,7 +29,7 @@ import { toast } from "sonner";
 import { AgencyPanel } from "@/components/agency-panel";
 import { FalconSignIn } from "@/components/falcon-sign-in";
 import { InstallCard } from "@/components/install-card";
-import { Avatar, Field, fieldClass, press } from "@/components/widgets";
+import { Avatar, BrandMark, Field, fieldClass, press } from "@/components/widgets";
 import { authEnabled, signOut } from "@/lib/auth/client";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import {
@@ -91,7 +91,7 @@ const options = [
 ] as const;
 
 const row =
-  "flex min-h-13 items-center gap-3 border-b border-line px-4 py-3 text-sm font-semibold text-ink transition-colors hover:bg-paper last:border-b-0";
+  "flex min-h-12 items-center gap-3 border-b border-line px-4 py-3 text-sm font-medium text-ink transition-colors hover:bg-paper last:border-b-0";
 
 function AccountPage() {
   const { section } = Route.useSearch();
@@ -122,7 +122,7 @@ function AccountPage() {
         >
           <ArrowLeft className="size-5" />
         </Link>
-        <span className="text-lg font-extrabold tracking-tight text-navy">Falcon</span>
+        <BrandMark size="sm" />
         <span className="ml-auto text-xs font-semibold text-muted">
           {activeLabel ?? t("account")}
         </span>
@@ -136,7 +136,7 @@ function AccountPage() {
               <Avatar name={profile.name || "Falcon Member"} />
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-lg font-bold text-ink md:text-xl">
+                  <h1 className="text-lg font-semibold tracking-tight text-ink md:text-xl">
                     {profile.name || (viewer.userId ? "Falcon Member" : "Guest Visitor")}
                   </h1>
                   {subscriptions.length > 0 ? (
@@ -186,13 +186,13 @@ function AccountPage() {
           <div className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-4 sm:grid-cols-4">
             <Link to="/saved" className="rounded-control bg-paper px-3 py-2.5 hover:bg-brand-soft">
               <p className="text-xs text-muted">{t("saved")}</p>
-              <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-ink">
+              <p className="mt-0.5 text-xl font-semibold tracking-tight text-ink tabular-nums">
                 {saved + savedProperties}
               </p>
             </Link>
             <Link to="/chats" className="rounded-control bg-paper px-3 py-2.5 hover:bg-brand-soft">
               <p className="text-xs text-muted">{t("messages")}</p>
-              <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-ink">
+              <p className="mt-0.5 text-xl font-semibold tracking-tight text-ink tabular-nums">
                 {unread}
               </p>
             </Link>
@@ -201,7 +201,7 @@ function AccountPage() {
               className="rounded-control bg-paper px-3 py-2.5 hover:bg-brand-soft"
             >
               <p className="text-xs text-muted">Site visits</p>
-              <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-ink">
+              <p className="mt-0.5 text-xl font-semibold tracking-tight text-ink tabular-nums">
                 {visits}
               </p>
             </Link>
@@ -211,7 +211,7 @@ function AccountPage() {
               className="rounded-control bg-paper px-3 py-2.5 hover:bg-brand-soft"
             >
               <p className="text-xs text-muted">{t("cart")}</p>
-              <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-ink">
+              <p className="mt-0.5 text-xl font-semibold tracking-tight text-ink tabular-nums">
                 {cartCount}
               </p>
             </Link>

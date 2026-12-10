@@ -141,7 +141,7 @@ export function AgencyPanel() {
                 {mine?.tier ? ` · ${mine.tier}` : ""}
               </span>
             </div>
-            <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
+            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-[1.75rem]">
               Source, inspect, value, and trade on behalf of Falcon.
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-muted">
@@ -724,7 +724,7 @@ export function AgencyPanel() {
               {inventory.length === 0 ? (
                 <p className="p-6 text-sm text-muted">No agency inventory items recorded yet.</p>
               ) : (
-                <table className="w-full text-left text-xs">
+                <table className="data-table">
                   <thead className="border-b border-line bg-paper text-muted">
                     <tr>
                       <th className="px-4 py-3 font-semibold">Item</th>

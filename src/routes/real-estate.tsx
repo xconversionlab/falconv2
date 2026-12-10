@@ -138,7 +138,7 @@ function RealEstatePage() {
             <p className="text-xs font-semibold text-navy">
               Residential · Commercial · Plots & Agricultural Land
             </p>
-            <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink sm:text-[1.75rem]">
               Falcon Real Estate
             </h1>
             <p className="mt-1 text-sm text-muted">
@@ -619,14 +619,14 @@ function PropertyCard({
               </>
             ) : null}
           </div>
-          <p className="font-mono text-lg font-bold text-ink tabular-nums">
+          <p className="text-base font-semibold tracking-tight text-ink tabular-nums">
             {formatPropertyPrice(property)}
           </p>
-          <h2 className="line-clamp-1 text-sm font-bold text-ink">{property.title}</h2>
+          <h2 className="line-clamp-2 text-sm font-medium leading-snug text-ink">{property.title}</h2>
           <p className="truncate text-xs text-muted">
             {property.locality}, {property.city}
           </p>
-          <p className="font-mono text-xs text-muted tabular-nums">
+          <p className="text-xs text-muted tabular-nums">
             {property.areaSqFt.toLocaleString("en-IN")} sq.ft
             {property.bedrooms ? ` · ${property.bedrooms} BHK` : ""}
             {property.furnishing !== "na" ? ` · ${property.furnishing}` : ""}
@@ -980,8 +980,8 @@ function PostPropertyModal({
               {images.length > 0 ? (
                 <div className="flex gap-2 overflow-x-auto">
                   {images.map((src) => (
-                    <div key={src} className="relative size-18 shrink-0">
-                      <img src={src} alt="" className="size-18 rounded-control object-cover" />
+                    <div key={src} className="relative size-20 shrink-0">
+                      <img src={src} alt="" className="size-20 rounded-control object-cover" />
                       <button
                         type="button"
                         aria-label="Remove photo"

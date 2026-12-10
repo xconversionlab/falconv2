@@ -29,7 +29,7 @@ function SavedPage() {
         <ScreenHeader title={t("saved")} />
       </div>
       <div className="mx-auto max-w-7xl px-4 py-5 md:px-6 md:py-8">
-        <h1 className="hidden text-2xl font-bold text-ink md:block">Saved & Wishlist</h1>
+        <h1 className="hidden text-2xl font-semibold tracking-tight text-ink md:block">Saved & wishlist</h1>
 
         {items.length === 0 && savedProps.length === 0 ? (
           <EmptyState

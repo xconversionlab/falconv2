@@ -190,7 +190,7 @@ function ListingPage() {
             </>
           ) : null}
         </div>
-        <PriceTag listing={listing} className="mt-2 block text-3xl text-ink" />
+        <PriceTag listing={listing} className="mt-2 block text-2xl text-ink sm:text-[1.75rem]" />
         <p className="mt-0.5 text-xs font-medium text-muted">
           {listing.negotiable ? "Negotiable price" : "Fixed price"} ·{" "}
           {listing.status === "sold" ? "Marked sold" : "Available"}

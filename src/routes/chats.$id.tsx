@@ -3,7 +3,7 @@ import { Send } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { FalconSignIn } from "@/components/falcon-sign-in";
-import { ScreenHeader } from "@/components/widgets";
+import { ScreenHeader, Skeleton } from "@/components/widgets";
 import { clockTime } from "@/lib/market/catalog";
 import { getThreadDetailServer, sendThreadMessageServer } from "@/lib/market/marketplace-api";
 import { useMarket } from "@/lib/market/store";
@@ -81,7 +81,11 @@ function ThreadPage() {
     return (
       <div className="mx-auto max-w-3xl">
         <ScreenHeader title="Chat" />
-        <p className="px-4 py-10 text-center text-sm text-muted">Loading messages…</p>
+        <div className="space-y-3 px-4 py-6" aria-busy="true">
+          <Skeleton className="ml-auto h-12 w-2/3" />
+          <Skeleton className="h-12 w-1/2" />
+          <Skeleton className="ml-auto h-16 w-3/4" />
+        </div>
       </div>
     );
   }
@@ -159,10 +163,10 @@ function ThreadPage() {
           >
             <div
               className={cn(
-                "bubble rounded-card px-3.5 py-2.5",
+                "max-w-[min(78%,28rem)] px-3.5 py-2.5 text-sm leading-relaxed",
                 message.from === "me"
-                  ? "bg-navy text-surface"
-                  : "border border-line bg-surface text-ink",
+                  ? "rounded-[1.15rem] rounded-br-md bg-navy text-surface"
+                  : "rounded-[1.15rem] rounded-bl-md border border-line bg-surface text-ink",
               )}
             >
               <p className="text-sm">{message.text}</p>

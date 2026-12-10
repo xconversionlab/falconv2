@@ -164,10 +164,10 @@ function PremiumPage() {
       <div className="mx-auto max-w-7xl px-4 py-6 md:px-6 md:py-8">
         <div className="flex flex-col justify-between gap-4 border-b border-line pb-6 md:flex-row md:items-end">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-brand">
-              Falcon Growth & Memberships
+            <p className="text-[11px] font-semibold tracking-[0.12em] text-brand uppercase">
+              Falcon membership
             </p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink md:text-3xl">
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink">
               Premium Plans, Boosts & Billing
             </h1>
             <p className="mt-1.5 max-w-2xl text-sm text-muted">
@@ -182,7 +182,7 @@ function PremiumPage() {
 
         {/* Plans Grid */}
         <section className="mt-7">
-          <h2 className="text-lg font-bold tracking-tight text-ink">
+          <h2 className="text-base font-semibold tracking-tight text-ink sm:text-lg">
             Membership & Business Packages
           </h2>
           <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -403,7 +403,7 @@ function PremiumPage() {
                 <p className="mt-2 text-sm text-muted">No simulated invoices yet.</p>
               ) : (
                 <div className="mt-3 overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                  <table className="data-table">
                     <thead>
                       <tr className="border-b border-line text-muted">
                         <th className="py-2 pr-3 font-semibold">Invoice</th>

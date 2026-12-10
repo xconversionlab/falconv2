@@ -223,7 +223,7 @@ function PropertyDetailPage() {
                 ) : null}
               </div>
 
-              <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-ink">
+              <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink">
                 {property.title}
               </h1>
               <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
@@ -245,13 +245,13 @@ function PropertyDetailPage() {
               <div className="mt-5 grid grid-cols-2 gap-4 border-y border-line py-4 sm:grid-cols-4">
                 <div>
                   <p className="text-xs text-muted">Price</p>
-                  <p className="font-mono text-base font-bold text-navy tabular-nums">
+                  <p className="text-base font-semibold text-navy tabular-nums">
                     {formatPropertyPrice(property)}
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-muted">Area</p>
-                  <p className="font-mono text-base font-bold text-ink tabular-nums">
+                  <p className="text-base font-semibold text-ink tabular-nums">
                     {property.areaSqFt.toLocaleString("en-IN")} sq.ft
                   </p>
                 </div>

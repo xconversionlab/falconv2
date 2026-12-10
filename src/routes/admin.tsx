@@ -20,7 +20,7 @@ import { toast } from "sonner";
 import { signOut } from "@/lib/auth/client";
 import { claimOwner } from "@/lib/market/owner-api";
 import { FalconSignIn } from "@/components/falcon-sign-in";
-import { ScreenHeader, fieldClass, press } from "@/components/widgets";
+import { BrandMark, ScreenHeader, fieldClass, press } from "@/components/widgets";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import {
   adminModerateListingServer,
@@ -110,19 +110,27 @@ function AdminPage() {
 
   if (isPending || loading) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-12">
-        <p className="text-sm font-semibold text-muted">Verifying administrator permissions…</p>
+      <div className="mx-auto max-w-6xl px-4 py-8 md:px-8" aria-busy="true">
+        <div className="skel mb-6 h-8 w-48" />
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <div key={index} className="skel h-28 rounded-card" />
+          ))}
+        </div>
+        <div className="skel mt-6 h-64 rounded-card" />
       </div>
     );
   }
 
   if (!user) {
     return (
-      <div className="mx-auto max-w-md px-4 py-12">
-        <div className="mb-4 flex items-center gap-2 text-navy">
+      <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 py-12">
+        <BrandMark />
+        <div className="mt-6 mb-4 flex items-center gap-2 text-navy">
           <Lock className="size-5" />
-          <h1 className="text-lg font-bold">Falcon Super Admin · Register or Sign In</h1>
+          <h1 className="text-lg font-semibold tracking-tight">Super Admin</h1>
         </div>
+        <p className="mb-4 text-sm text-muted">Register or sign in with an administrator account.</p>
         <FalconSignIn />
       </div>
     );
@@ -133,8 +141,8 @@ function AdminPage() {
       <div className="mx-auto max-w-lg px-4 py-12">
         <div className="rounded-card border border-line bg-surface p-6 text-center">
           <Lock className="mx-auto size-8 text-navy" />
-          <h1 className="mt-3 text-lg font-bold text-ink">Access Denied</h1>
-          <p className="mt-1 text-sm text-muted">
+          <h1 className="mt-3 text-lg font-semibold tracking-tight text-ink">Access denied</h1>
+          <p className="mt-1 text-sm leading-relaxed text-muted">
             Super Admin permissions are required to access Falcon governance tools.
           </p>
           <form className="mt-5 space-y-3 text-left" onSubmit={async e => {
@@ -143,8 +151,10 @@ function AdminPage() {
             catch(err) { toast.error(err instanceof Error ? err.message : "Invitation failed"); }
             finally { setBusy(false); }
           }}>
-            <label className="block text-sm font-bold">One-time owner invitation<input className={fieldClass} type="password" required value={invite} onChange={e=>setInvite(e.target.value)} autoComplete="off"/></label>
-            <button disabled={busy} className="w-full rounded-control bg-navy p-3 font-bold text-white">Activate owner access</button>
+            <label className="block text-sm font-medium text-ink">One-time owner invitation
+              <input className={cn(fieldClass, "mt-1.5")} type="password" required value={invite} onChange={e=>setInvite(e.target.value)} autoComplete="off"/>
+            </label>
+            <button disabled={busy} className="h-11 w-full rounded-control bg-navy text-sm font-semibold text-surface disabled:opacity-50">Activate owner access</button>
           </form>
           <Link
             to="/"
@@ -170,32 +180,15 @@ function AdminPage() {
     .reduce((s, d) => s + d.commission_amount, 0);
 
   return (
-    <div className="min-h-full pb-12">
-      <div className="md:hidden">
-        <ScreenHeader title="Super Admin" />
-      </div>
-
-      <div className="mx-auto max-w-7xl px-4 py-6 md:px-6 md:py-8">
-        <div className="flex flex-col justify-between gap-4 border-b border-line pb-5 md:flex-row md:items-end">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-brand">
-              Falcon Operations Console
-            </p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">
-              Super Admin Dashboard
-            </h1>
-            <p className="mt-1 text-sm text-muted">
-              Verified platform governance across Marketplace listings, Real Estate verification,
-              Falcon Agency commissions, and billing.
-            </p>
-          </div>
-          <div className="rounded-control border border-line bg-surface px-3.5 py-2 text-xs font-medium text-muted">
-            Signed in as Admin ({user.primaryEmail ?? data.currentAdminId}) <button type="button" className="ml-3 underline" onClick={()=>void signOut("/admin")}>Sign out</button>
-          </div>
-        </div>
-
-        {/* Horizontal Tab Bar */}
-        <div className="no-scrollbar mt-5 flex gap-2 overflow-x-auto border-b border-line pb-3">
+    <div className="min-h-dvh bg-paper lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
+      <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-surface lg:flex">
+        <Link to="/" className="flex h-16 items-center border-b border-line px-5">
+          <BrandMark size="sm" />
+        </Link>
+        <p className="px-5 pt-5 pb-2 text-[11px] font-semibold tracking-[0.14em] text-muted uppercase">
+          Console
+        </p>
+        <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-4" aria-label="Admin sections">
           {ADMIN_TABS.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -205,25 +198,84 @@ function AdminPage() {
                 type="button"
                 onClick={() => setTab(item.id)}
                 className={cn(
-                  "inline-flex min-h-10 shrink-0 items-center gap-2 rounded-control px-3.5 text-xs font-semibold transition-colors",
-                  active
-                    ? "bg-navy text-surface"
-                    : "border border-line bg-surface text-muted hover:text-ink",
+                  "flex min-h-10 items-center gap-2.5 rounded-control px-3 text-left text-sm font-medium transition-colors",
+                  active ? "bg-navy text-surface" : "text-muted hover:bg-paper hover:text-ink",
                 )}
               >
-                <Icon className="size-4" />
-                {item.label}
+                <Icon className="size-4 shrink-0" />
+                <span className="min-w-0 flex-1 truncate">{item.label}</span>
                 {item.id === "approvals" && pendingApprovalsCount > 0 ? (
-                  <span className="font-mono text-[11px] opacity-90">
-                    ({pendingApprovalsCount})
-                  </span>
+                  <span className="text-[11px] tabular-nums opacity-90">{pendingApprovalsCount}</span>
                 ) : null}
               </button>
             );
           })}
+        </nav>
+        <div className="border-t border-line p-4">
+          <p className="truncate text-xs text-muted">{user.primaryEmail ?? "Administrator"}</p>
+          <button
+            type="button"
+            className="mt-2 text-xs font-semibold text-navy"
+            onClick={() => void signOut("/admin")}
+          >
+            Sign out
+          </button>
+        </div>
+      </aside>
+
+      <div className="min-w-0">
+        <div className="border-b border-line bg-surface lg:hidden">
+          <ScreenHeader
+            title="Super Admin"
+            right={
+              <button
+                type="button"
+                className="pr-2 text-xs font-semibold text-navy"
+                onClick={() => void signOut("/admin")}
+              >
+                Sign out
+              </button>
+            }
+          />
+          <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-3 pb-3">
+            {ADMIN_TABS.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className={cn(
+                    "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium",
+                    active ? "bg-navy text-surface" : "bg-paper text-muted",
+                  )}
+                >
+                  <Icon className="size-3.5" />
+                  {item.label}
+                  {item.id === "approvals" && pendingApprovalsCount > 0 ? (
+                    <span className="tabular-nums">{pendingApprovalsCount}</span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <div className="mt-6">
+        <div className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">
+          <div className="border-b border-line pb-5">
+            <p className="text-[11px] font-semibold tracking-[0.14em] text-brand uppercase">
+              Falcon operations
+            </p>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink">
+              {ADMIN_TABS.find((item) => item.id === tab)?.label ?? "Super Admin"}
+            </h1>
+            <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted">
+              Governance for marketplace listings, real estate verification, agency commissions, and billing.
+            </p>
+          </div>
+
+          <div className="mt-6">
           {tab === "overview" ? (
             <div className="space-y-6">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -599,7 +651,7 @@ function AdminPage() {
             <div className="rounded-card border border-line bg-surface p-5">
               <h2 className="text-base font-bold text-ink">Platform Users & Roles</h2>
               <div className="mt-4 overflow-x-auto">
-                <table className="w-full text-left text-xs">
+                <table className="data-table">
                   <thead>
                     <tr className="border-b border-line text-muted">
                       <th className="py-2 pr-3 font-semibold">User</th>
@@ -843,7 +895,7 @@ function AdminPage() {
                 </Link>
               </div>
               <div className="mt-4 overflow-x-auto">
-                <table className="w-full text-left text-xs">
+                <table className="data-table">
                   <thead>
                     <tr className="border-b border-line text-muted">
                       <th className="py-2 pr-3 font-semibold">Property</th>
@@ -1263,6 +1315,7 @@ function AdminPage() {
             </form>
           ) : null}
         </div>
+        </div>
       </div>
     </div>
   );
@@ -1270,10 +1323,10 @@ function AdminPage() {
 
 function MetricCard({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
-    <div className="rounded-card border border-line bg-surface p-4 card-elevated">
-      <p className="text-xs font-semibold text-muted">{label}</p>
-      <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-ink">{value}</p>
-      <p className="mt-1 text-xs text-muted">{sub}</p>
+    <div className="rounded-card border border-line bg-surface p-5">
+      <p className="text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">{label}</p>
+      <p className="mt-2 text-2xl font-semibold tracking-tight text-ink tabular-nums">{value}</p>
+      <p className="mt-1.5 text-xs leading-relaxed text-muted">{sub}</p>
     </div>
   );
 }

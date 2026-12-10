@@ -41,7 +41,7 @@ function SaveButton({ id }: { id: string }) {
       onClick={() => void onToggle()}
       className={cn(
         press,
-        "grid size-10 place-items-center rounded-full bg-surface/95 text-ink shadow-card backdrop-blur-sm",
+        "grid size-9 place-items-center rounded-full bg-surface/95 text-ink shadow-card backdrop-blur-sm",
       )}
     >
       <Heart className={cn("size-4.5", saved && "fill-navy text-navy")} strokeWidth={1.85} />
@@ -56,7 +56,7 @@ export function ListingCard({ listing }: { listing: Listing }) {
       <Link
         to="/listing/$id"
         params={{ id: listing.id }}
-        className="card-elevated block overflow-hidden rounded-card border border-line bg-surface transition-transform duration-150 group-hover:-translate-y-0.5"
+        className="card-elevated block overflow-hidden rounded-card border border-line bg-surface"
       >
         <div className="relative aspect-4/3 overflow-hidden bg-brand-soft">
           {listing.images[0] ? (
@@ -72,34 +72,32 @@ export function ListingCard({ listing }: { listing: Listing }) {
             </div>
           )}
           {listing.status === "sold" ? (
-            <div className="absolute inset-0 grid place-items-center bg-ink/50 backdrop-blur-[1px]">
-              <span className="text-xs font-bold tracking-wider text-surface uppercase">
+            <div className="absolute inset-0 grid place-items-center bg-ink/45">
+              <span className="rounded-full bg-surface px-2.5 py-1 text-[11px] font-semibold tracking-wide text-ink uppercase">
                 {t("sold")}
               </span>
             </div>
           ) : null}
         </div>
-        <div className="space-y-1.5 p-3.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-muted">
+        <div className="space-y-1 p-3">
+          <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-muted">
             <span className="truncate">{categoryLabel(listing.category)}</span>
             {listing.featured ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="text-brand">{t("featured")}</span>
-              </>
+              <span className="shrink-0 rounded-full bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand">
+                {t("featured")}
+              </span>
             ) : null}
             {listing.verifiedByAgency ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="text-navy">{t("verified")}</span>
-              </>
+              <span className="shrink-0 rounded-full bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-navy">
+                {t("verified")}
+              </span>
             ) : null}
           </div>
-          <PriceTag listing={listing} className="block text-base text-ink" />
-          <h2 className="line-clamp-2 text-sm font-semibold leading-snug text-ink">
+          <PriceTag listing={listing} className="block text-[0.95rem] text-ink" />
+          <h2 className="line-clamp-2 text-[13px] font-medium leading-snug text-ink">
             {listing.title}
           </h2>
-          <p className="truncate text-xs text-muted">
+          <p className="truncate text-[11px] text-muted">
             {listing.area}, {listing.city} · {postedAgo(listing.createdAt)}
           </p>
         </div>
@@ -144,10 +142,9 @@ export function ListingRow({ listing }: { listing: Listing }) {
               </>
             ) : null}
             {listing.verifiedByAgency ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="font-semibold text-navy">{t("verified")}</span>
-              </>
+              <span className="rounded-full bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-navy">
+                {t("verified")}
+              </span>
             ) : null}
           </div>
           <PriceTag listing={listing} className="mt-1 block text-base text-ink" />
@@ -168,7 +165,7 @@ export function ListingRow({ listing }: { listing: Listing }) {
 
 export function ListingGrid({ items }: { items: Listing[] }) {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-5">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4">
       {items.map((listing) => (
         <ListingCard key={listing.id} listing={listing} />
       ))}

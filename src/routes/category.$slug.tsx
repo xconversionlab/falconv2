@@ -57,7 +57,7 @@ function CategoryPage() {
       <div className="mx-auto max-w-7xl px-4 py-4 md:px-6 md:py-8">
         <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
           <div>
-            <h1 className="hidden text-2xl font-bold text-ink md:block">{categoryLabel(slug)}</h1>
+            <h1 className="hidden text-2xl font-semibold tracking-tight text-ink md:block">{categoryLabel(slug)}</h1>
             <p className="text-xs font-medium text-muted">
               {city === ALL_CITY ? "All India" : city} · {items.length} ads
             </p>

@@ -27,14 +27,14 @@ function SellerPage() {
         <div className="flex items-center gap-3.5 rounded-card border border-line bg-surface p-5">
           <Avatar name={sellerName} />
           <div>
-            <h1 className="text-lg font-bold text-ink">{sellerName}</h1>
-            <p className="text-xs text-muted">
-              Falcon Seller{city ? ` · ${city}` : ""}
+            <h1 className="text-lg font-semibold tracking-tight text-ink">{sellerName}</h1>
+            <p className="mt-0.5 text-xs text-muted">
+              Falcon seller{city ? ` · ${city}` : ""}
             </p>
           </div>
         </div>
         <div className="mt-6">
-          <h2 className="mb-3 text-base font-bold text-ink">
+          <h2 className="mb-3 text-sm font-semibold text-ink">
             {ads.length} live {ads.length === 1 ? "ad" : "ads"}
           </h2>
           {ads.length ? (

@@ -1,6 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   Building2,
+  Check,
   CircleUser,
   Home,
   MapPin,
@@ -11,7 +12,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Toaster } from "sonner";
-import { press } from "@/components/widgets";
+import { BrandMark, press } from "@/components/widgets";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { ALL_CITY, CITIES } from "@/lib/market/catalog";
 import { useT } from "@/lib/market/i18n";
@@ -66,42 +67,34 @@ export function AppShell({ children }: { children: ReactNode }) {
     scroller.current?.scrollTo(0, 0);
   }, [pathname]);
 
-  if (pathname === "/admin") return <div className="min-h-dvh bg-paper text-ink">{children}<Toaster position="top-center" /></div>;
+  if (pathname === "/admin") {
+    return (
+      <div className="min-h-dvh bg-paper text-ink">
+        {children}
+        <Toaster position="top-center" />
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-dvh w-full flex-col bg-paper text-ink">
       {banner ? (
-        <div className="border-b border-line bg-navy px-4 py-1.5 text-center text-xs font-medium text-surface">
+        <div className="border-b border-navy/80 bg-navy px-4 py-2 text-center text-xs font-medium text-surface">
           {banner}
         </div>
       ) : null}
 
       {/* Desktop Top Bar */}
-      <header className="sticky top-0 z-30 hidden h-16 border-b border-line bg-surface/95 backdrop-blur-md md:block">
+      <header className="sticky top-0 z-30 hidden h-16 border-b border-line bg-surface/92 backdrop-blur-md md:block">
         <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-8 px-6">
-          <Link
-            to="/"
-            className="flex shrink-0 items-center gap-2.5 text-lg font-extrabold tracking-tight text-navy whitespace-nowrap"
-          >
-            <svg
-              viewBox="0 0 32 32"
-              className="size-7 shrink-0"
-              aria-hidden="true"
-              fill="none"
-            >
-              <rect width="32" height="32" rx="8" fill="#0A3D7A" />
-              <path
-                d="M8 21L15.5 9.5L19 14.5L24 10.5L18.5 22.5H13.5L16.2 16.8L12.5 21H8Z"
-                fill="#0099B8"
-              />
-            </svg>
-            <span>Falcon</span>
+          <Link to="/" className="shrink-0" aria-label="Falcon home">
+            <BrandMark />
           </Link>
 
-          <nav
-            className="flex items-center gap-7 text-sm font-semibold text-muted"
-            aria-label="Primary desktop navigation"
-          >
+            <nav
+              className="flex items-center gap-1 text-sm font-medium text-muted"
+              aria-label="Primary desktop navigation"
+            >
             <DesktopNavLink
               to="/"
               active={
@@ -164,7 +157,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               search={{ edit: "" }}
               className={cn(
                 press,
-                "inline-flex h-10 items-center gap-1.5 rounded-control bg-navy px-4 text-sm font-semibold text-surface whitespace-nowrap shrink-0 hover:bg-navy/90",
+                "inline-flex h-10 items-center gap-1.5 rounded-control bg-navy px-4 text-sm font-semibold text-surface whitespace-nowrap shrink-0 hover:bg-navy/92",
               )}
             >
               <Plus className="size-4" />
@@ -178,7 +171,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div
         ref={scroller}
         className={cn(
-          "mx-auto w-full flex-1",
+          "mx-auto w-full min-w-0 max-w-full flex-1",
           navHidden ? "pb-4 md:pb-10" : "pb-24 md:pb-12",
         )}
       >
@@ -191,9 +184,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* City Selector Sheet / Modal */}
       {locationOpen ? (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 backdrop-blur-xs md:items-center">
-          <div className="flex max-h-[82dvh] w-full flex-col rounded-t-card bg-surface shadow-sheet md:max-w-md md:rounded-card">
+          <div className="flex max-h-[82dvh] w-full flex-col rounded-t-[1.25rem] bg-surface shadow-sheet md:max-w-md md:rounded-card">
             <div className="flex h-14 items-center justify-between border-b border-line px-4">
-              <h2 className="text-base font-bold text-ink">{t("selectLocation")}</h2>
+              <h2 className="text-base font-semibold tracking-tight text-ink">{t("selectLocation")}</h2>
               <button
                 type="button"
                 aria-label="Close"
@@ -212,7 +205,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                   setLocationOpen(false);
                 }}
               />
-              <p className="mt-4 mb-2 px-1 text-xs font-semibold text-muted">{t("majorCities")}</p>
+              <p className="mt-4 mb-2 px-1 text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">
+                {t("majorCities")}
+              </p>
               <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                 {CITIES.map((name) => (
                   <CityButton
@@ -249,13 +244,13 @@ function DesktopNavLink({
     <Link
       to={to}
       className={cn(
-        "relative py-5 text-sm whitespace-nowrap shrink-0 transition-colors hover:text-ink",
-        active ? "text-navy font-bold" : "text-muted font-medium",
+        "relative px-3 py-5 text-sm whitespace-nowrap shrink-0 transition-colors hover:text-ink",
+        active ? "font-semibold text-navy" : "font-medium text-muted",
       )}
     >
       {children}
       {active ? (
-        <span className="absolute inset-x-0 bottom-0 h-0.5 bg-navy" aria-hidden="true" />
+        <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-navy" aria-hidden="true" />
       ) : null}
     </Link>
   );
@@ -276,14 +271,15 @@ function CityButton({
       onClick={onClick}
       className={cn(
         press,
-        "flex min-h-11 w-full items-center gap-2.5 rounded-control border px-3.5 text-left text-sm font-semibold transition-colors",
+        "flex min-h-11 w-full items-center gap-2.5 rounded-control border px-3.5 text-left text-sm font-medium transition-colors",
         active
           ? "border-navy bg-brand-soft text-navy"
-          : "border-line bg-surface text-ink hover:bg-paper",
+          : "border-transparent bg-paper text-ink hover:bg-desk",
       )}
     >
-      <MapPin className="size-4 shrink-0 opacity-75" />
-      <span className="truncate">{label}</span>
+      <MapPin className="size-4 shrink-0 opacity-70" />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {active ? <Check className="size-4 shrink-0" /> : null}
     </button>
   );
 }
@@ -327,7 +323,7 @@ function BottomNav({ pathname, unread }: { pathname: string; unread: number }) {
   const right = items.slice(2);
   return (
     <nav
-      className="safe-bottom fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface/95 px-1 pt-1.5 backdrop-blur-md md:hidden"
+      className="safe-bottom fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface/96 px-1 pt-1 backdrop-blur-md md:hidden"
       aria-label="Primary mobile navigation"
     >
       {left.map((item) => (
@@ -347,7 +343,7 @@ function BottomNav({ pathname, unread }: { pathname: string; unread: number }) {
           "flex flex-col items-center gap-0.5 pb-1 text-[11px] font-semibold text-muted",
         )}
       >
-        <span className="-mt-4 grid size-12 place-items-center rounded-full bg-navy text-surface shadow-fab ring-4 ring-surface">
+        <span className="-mt-5 grid size-12 place-items-center rounded-full bg-navy text-surface shadow-fab ring-4 ring-paper">
           <Plus className="size-6" strokeWidth={2.25} />
         </span>
         {t("sell")}
@@ -386,11 +382,16 @@ function NavTab({
       aria-current={on ? "page" : undefined}
       className={cn(
         press,
-        "flex min-h-11 flex-col items-center justify-center gap-0.5 pb-0.5 text-[11px] font-semibold whitespace-nowrap",
+        "flex min-h-12 flex-col items-center justify-center gap-0.5 pb-0.5 text-[11px] font-medium whitespace-nowrap",
         on ? "text-navy" : "text-muted",
       )}
     >
-      <span className="relative grid size-7 place-items-center">
+      <span
+        className={cn(
+          "relative grid size-8 place-items-center rounded-full",
+          on && "bg-brand-soft",
+        )}
+      >
         <Icon className="size-5" strokeWidth={on ? 2.25 : 1.75} />
         {badge > 0 ? (
           <span className="absolute -top-1 -right-1 grid min-w-4 place-items-center rounded-full bg-navy px-1 font-mono text-[10px] font-semibold text-surface">

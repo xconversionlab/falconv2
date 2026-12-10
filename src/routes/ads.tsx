@@ -193,7 +193,7 @@ function AdRow({
   return (
     <li className="rounded-card border border-line bg-surface p-4 card-elevated">
       <Link to="/listing/$id" params={{ id: listing.id }} className="flex gap-3">
-        <div className="size-18 shrink-0 overflow-hidden rounded-control bg-brand-soft">
+        <div className="size-20 shrink-0 overflow-hidden rounded-control bg-brand-soft">
           {listing.images[0] ? (
             <img src={listing.images[0]} alt="" className="h-full w-full object-cover" />
           ) : (
