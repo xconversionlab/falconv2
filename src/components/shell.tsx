@@ -66,6 +66,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     scroller.current?.scrollTo(0, 0);
   }, [pathname]);
 
+  if (pathname === "/admin") return <div className="min-h-dvh bg-paper text-ink">{children}<Toaster position="top-center" /></div>;
+
   return (
     <div className="flex min-h-dvh w-full flex-col bg-paper text-ink">
       {banner ? (

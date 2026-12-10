@@ -30,10 +30,10 @@ function parseCsvEnv(name: string): Set<string> {
  * Env-based super-admin bootstrap: never true for the unauthenticated "dev-user"
  * fallback ID, preventing privilege escalation in unauthenticated environments.
  */
-export function isEnvSuperAdmin(userId: string, email?: string | null): boolean {
+export function isEnvSuperAdmin(userId: string, _email?: string | null): boolean {
   if (!userId || userId === "dev-user") return false;
   if (parseCsvEnv("FALCON_AGENCY_ADMIN_IDS").has(userId)) return true;
-  if (email && parseCsvEnv("FALCON_ADMIN_EMAILS").has(email.toLowerCase())) return true;
+  // Never grant privileges from an unverified email address.
   return false;
 }
 
