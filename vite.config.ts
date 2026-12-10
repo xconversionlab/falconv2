@@ -170,7 +170,7 @@ export default defineConfig(({ command, isPreview }) => ({
     ...(command === "build" || isPreview
       ? [
           nitro({
-            preset: "node-server",
+            preset: process.env.VERCEL === "1" ? "vercel" : "node-server",
           }),
         ]
       : []),
