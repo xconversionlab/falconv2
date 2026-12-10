@@ -1,132 +1,292 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ChevronRight, Heart, LayoutGrid, Shield } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import {
+  ArrowLeft,
+  Camera,
+  ClipboardList,
+  Heart,
+  BriefcaseBusiness,
+  ShoppingCart,
+  CreditCard,
+  Crown,
+  Handshake,
+  MessageCircle,
+  Bell,
+  HelpCircle,
+  Languages,
+  Settings,
+  LogOut,
+  ChevronRight,
+} from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
-import { Field, fieldClass, press } from "@/components/widgets";
+import { Field, fieldClass } from "@/components/widgets";
 import { InstallCard } from "@/components/install-card";
 import { CITIES } from "@/lib/market/catalog";
-import { useMarket } from "@/lib/market/store";
-import { cn } from "@/lib/utils";
+import { unreadTotal, useMarket } from "@/lib/market/store";
+import { AgencyPanel } from "@/components/agency-panel";
+import { authEnabled, signOut } from "@/lib/auth/client";
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
+import { FalconSignIn } from "@/components/falcon-sign-in";
 
-export const Route = createFileRoute("/account")({ component: AccountPage });
-
+const sections = [
+  "agency",
+  "packages",
+  "cart",
+  "billing",
+  "buyer",
+  "seller",
+  "notifications",
+  "help",
+  "language",
+  "settings",
+  "session",
+] as const;
+type Section = (typeof sections)[number];
+export const Route = createFileRoute("/account")({
+  validateSearch: (search: Record<string, unknown>): { section?: Section } => ({
+    section: sections.includes(search.section as Section) ? (search.section as Section) : undefined,
+  }),
+  component: AccountPage,
+});
+const options = [
+  { label: "Business packages", icon: BriefcaseBusiness, section: "packages" },
+  { label: "View cart", icon: ShoppingCart, section: "cart" },
+  { label: "Purchased packages & billing", icon: CreditCard, section: "billing" },
+  { label: "Become an Elite Buyer", icon: Crown, section: "buyer" },
+  { label: "Become an Elite Seller", icon: Crown, section: "seller" },
+  { label: "Become a Falcon Agency", icon: Handshake, section: "agency" },
+  { label: "Notifications", icon: Bell, section: "notifications" },
+  { label: "Help & safety", icon: HelpCircle, section: "help" },
+  { label: "Select language / भाषा चुनें", icon: Languages, section: "language" },
+  { label: "Settings", icon: Settings, section: "settings" },
+  { label: "Account & logout", icon: LogOut, section: "session" },
+] as const;
+const row =
+  "flex min-h-14 items-center gap-3 border-b border-line px-4 py-3 text-sm font-bold last:border-b-0";
 function AccountPage() {
-  const profile = useMarket((state) => state.profile);
-  const setProfile = useMarket((state) => state.setProfile);
-  const saved = useMarket((state) => state.saved.length);
-  const reset = useMarket((state) => state.reset);
-  const [safety, setSafety] = useState(false);
-  const [askReset, setAskReset] = useState(false);
-
+  const { section } = Route.useSearch();
+  const saved = useMarket((s) => s.saved.length);
+  const threads = useMarket((s) => s.threads);
+  const unread = unreadTotal(threads);
   return (
     <div className="min-h-full pb-8">
-      <header className="px-4 pt-5">
-        <img src="/falcon-logo.png" alt="Falcon" className="mx-auto w-40 rounded-card bg-surface" />
-        <h1 className="mt-3 text-center text-xl font-extrabold">Your stall</h1>
-        <p className="text-center text-sm font-semibold text-muted">Kept on this device. No account required.</p>
+      <header className="flex items-center gap-3 border-b border-line bg-surface p-4">
+        <Link to={section ? "/account" : "/"} search={{}} aria-label="Back">
+          <ArrowLeft className="size-6" />
+        </Link>
+        <span className="text-2xl font-extrabold text-navy">Falcon</span>
+        <span className="ml-auto text-sm font-bold text-muted">{section ? "" : "Account"}</span>
       </header>
-
-      <div className="pt-4">
-        <InstallCard />
-      </div>
-
-      <form
-        className="space-y-3 px-4 py-5"
-        onSubmit={(event) => {
-          event.preventDefault();
-          toast("Details saved");
-        }}
-      >
-        <Field label="Name">
-          <input value={profile.name} onChange={(event) => setProfile({ name: event.target.value })} className={fieldClass} maxLength={40} />
-        </Field>
-        <Field label="Phone">
-          <input value={profile.phone} onChange={(event) => setProfile({ phone: event.target.value })} className={fieldClass} inputMode="tel" maxLength={16} />
-        </Field>
-        <Field label="City you post from">
-          <select value={profile.city} onChange={(event) => setProfile({ city: event.target.value })} className={cn(fieldClass, "appearance-none")}>
-            {CITIES.map((city) => (
-              <option key={city}>{city}</option>
+      {section ? (
+        <main className="space-y-4 p-4">
+          {section === "agency" ? (
+            <AgencyPanel />
+          ) : (
+            <>
+              <h1 className="text-xl font-extrabold">
+                {options.find((o) => o.section === section)?.label}
+              </h1>
+              <SectionContent section={section} />
+            </>
+          )}
+        </main>
+      ) : (
+        <div className="space-y-4 p-4">
+          <div className="overflow-hidden rounded-card border border-line bg-surface">
+            <Link className={row} to="/sell" search={{ edit: "" }}>
+              <Camera className="size-5 text-navy" />
+              Start selling
+              <ChevronRight className="ml-auto size-4" />
+            </Link>
+            <Link className={row} to="/ads">
+              <ClipboardList className="size-5 text-navy" />
+              My ads
+              <ChevronRight className="ml-auto size-4" />
+            </Link>
+            <Link className={row} to="/saved">
+              <Heart className="size-5 text-navy" />
+              Wishlist<span className="ml-auto">{saved}</span>
+            </Link>
+            {options.slice(0, 6).map((o) => (
+              <Link
+                key={o.section}
+                className={row + (o.section === "agency" ? " bg-brand-soft" : "")}
+                to="/account"
+                search={{ section: o.section }}
+              >
+                <o.icon className="size-5 text-navy" />
+                {o.label}
+                <ChevronRight className="ml-auto size-4" />
+              </Link>
             ))}
-          </select>
-        </Field>
-        <Field label="Area">
-          <input value={profile.area} onChange={(event) => setProfile({ area: event.target.value })} className={fieldClass} maxLength={40} />
-        </Field>
-        <button type="submit" className={cn(press, "h-12 w-full rounded-control bg-navy font-extrabold text-surface shadow-[0_2px_8px_rgb(8_72_152_/_0.25)]")}>
-          Save details
-        </button>
-      </form>
-
-      <div className="card-elevated mx-4 overflow-hidden rounded-card border border-line bg-surface">
-        <Row to="/saved" icon={<Heart className="size-5" />} label="Saved ads" hint={String(saved)} />
-        <Row to="/ads" icon={<LayoutGrid className="size-5" />} label="My ads" />
-        <button type="button" onClick={() => setSafety((open) => !open)} className="flex h-14 w-full items-center gap-3 border-t border-line px-3 text-left font-extrabold">
-          <Shield className="size-5 text-navy" />
-          Safety tips
-          <ChevronRight className={cn("ml-auto size-4 text-muted transition-transform", safety && "rotate-90")} />
-        </button>
-        {safety ? (
-          <ul className="space-y-2 border-t border-line px-4 py-3 text-sm font-semibold text-muted">
-            <li>Meet in a busy place, and tell someone where you are going.</li>
-            <li>Falcon will never ask for an OTP. Neither should a buyer.</li>
-            <li>Check the item, then pay. Avoid shipping money to a stranger.</li>
-          </ul>
-        ) : null}
-      </div>
-
-      <section className="mx-4 mt-4 rounded-card bg-brand-soft p-4 shadow-[inset_0_0_0_1px_rgb(0_184_208_/_0.12)]">
-        <h2 className="font-extrabold text-navy">About Falcon</h2>
-        <p className="mt-1 text-sm font-semibold">
-          A local classifieds board. Browse what is nearby, post what you are done with, and chat before you meet.
-        </p>
-      </section>
-
-      <div className="px-4 pt-4">
-        {askReset ? (
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                reset();
-                setAskReset(false);
-                toast("Demo board restored");
-              }}
-              className={cn(press, "h-12 flex-1 rounded-control bg-navy text-sm font-extrabold text-surface")}
-            >
-              Restore sample ads
-            </button>
-            <button type="button" onClick={() => setAskReset(false)} className={cn(press, "h-12 flex-1 rounded-control border border-line text-sm font-extrabold")}>
-              Cancel
-            </button>
           </div>
-        ) : (
-          <button type="button" onClick={() => setAskReset(true)} className="h-11 w-full text-sm font-extrabold text-muted">
-            Reset this device
-          </button>
-        )}
-      </div>
+          <div className="overflow-hidden rounded-card border border-line bg-surface">
+            <Link className={row} to="/chats">
+              <MessageCircle className="size-5 text-navy" />
+              Chat<span className="ml-auto">{unread || ""}</span>
+            </Link>
+            {options.slice(6).map((o) => (
+              <Link key={o.section} className={row} to="/account" search={{ section: o.section }}>
+                <o.icon className="size-5 text-navy" />
+                {o.label}
+                <ChevronRight className="ml-auto size-4" />
+              </Link>
+            ))}
+          </div>
+          <InstallCard />
+        </div>
+      )}
     </div>
   );
 }
 
-function Row({
-  to,
-  icon,
-  label,
-  hint,
-}: {
-  to: "/saved" | "/ads";
-  icon: ReactNode;
-  label: string;
-  hint?: string;
-}) {
+function SectionContent({ section }: { section: Exclude<Section, "agency"> }) {
+  const threads = useMarket((s) => s.threads);
+  const { user, isPending } = useCurrentUserState();
+  const [working, setWorking] = useState(false);
+  if (section === "settings") return <ProfileSettings />;
+  if (section === "help")
+    return (
+      <div className="space-y-3 rounded-card border border-line bg-surface p-4">
+        <p>Meet in a busy place and inspect the product before paying.</p>
+        <p>Never share an OTP or send an advance to an unknown seller.</p>
+        <p>Use the listing report option to flag suspicious activity.</p>
+        <p>Agency partners must never claim approval before Falcon reviews their application.</p>
+      </div>
+    );
+  if (section === "notifications")
+    return (
+      <div className="space-y-2">
+        {threads.filter((t) => t.unread > 0).length ? (
+          threads
+            .filter((t) => t.unread > 0)
+            .map((t) => (
+              <Link
+                key={t.id}
+                to="/chats/$id"
+                params={{ id: t.id }}
+                search={{ draft: "" }}
+                className={row}
+              >
+                <Bell className="size-5 text-navy" />
+                {t.unread} unread message(s)
+                <ChevronRight className="ml-auto size-4" />
+              </Link>
+            ))
+        ) : (
+          <p className="text-muted">You're all caught up.</p>
+        )}
+      </div>
+    );
+  if (section === "language")
+    return (
+      <div className="rounded-card border border-line p-4">
+        <p className="font-bold">English — current language</p>
+        <p className="mt-2 text-sm text-muted">Additional translations are not available yet.</p>
+      </div>
+    );
+  if (section === "session")
+    return (
+      <div className="space-y-3">
+        {isPending ? (
+          <p>Checking session…</p>
+        ) : !authEnabled ? (
+          <p>Account sign-in is disabled on this build.</p>
+        ) : !user ? (
+          <FalconSignIn />
+        ) : (
+          <>
+            <p>{user.displayName ?? user.primaryEmail}</p>
+            <button
+              disabled={working}
+              className="rounded-control bg-navy px-4 py-3 font-bold text-white"
+              onClick={async () => {
+                setWorking(true);
+                try {
+                  await signOut();
+                  toast.success("Signed out");
+                } catch {
+                  toast.error("Sign-out failed");
+                } finally {
+                  setWorking(false);
+                }
+              }}
+            >
+              Logout
+            </button>
+          </>
+        )}
+      </div>
+    );
+  const copy = {
+    packages:
+      "Business promotion packages will help sellers increase visibility and manage multiple ads.",
+    cart: "No purchases can be added until package pricing and checkout are configured.",
+    billing: "Billing is not connected. No payments are collected in this build.",
+    buyer: "Elite Buyer is planned for priority discovery and guided purchases.",
+    seller: "Elite Seller is planned for enhanced listing visibility and seller tools.",
+  };
   return (
-    <Link to={to} className="flex h-14 items-center gap-3 border-t border-line px-3 font-extrabold first:border-t-0">
-      <span className="text-navy">{icon}</span>
-      {label}
-      {hint ? <span className="ml-auto text-sm text-muted tabular-nums">{hint}</span> : <ChevronRight className="ml-auto size-4 text-muted" />}
-      {hint ? <ChevronRight className="size-4 text-muted" /> : null}
-    </Link>
+    <div className="space-y-3 rounded-card border border-line bg-surface p-4">
+      <p>{copy[section]}</p>
+      <p className="text-sm font-bold text-muted">Not available for purchase yet.</p>
+      <Link to="/account" search={{ section: "agency" }} className="font-bold text-navy">
+        Explore the agency opportunity
+      </Link>
+    </div>
+  );
+}
+function ProfileSettings() {
+  const profile = useMarket((s) => s.profile);
+  const setProfile = useMarket((s) => s.setProfile);
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        toast.success("Saved on this device");
+      }}
+    >
+      <Field label="Name">
+        <input
+          className={fieldClass}
+          value={profile.name}
+          onChange={(e) => setProfile({ name: e.target.value })}
+          maxLength={40}
+        />
+      </Field>
+      <Field label="Phone">
+        <input
+          className={fieldClass}
+          value={profile.phone}
+          onChange={(e) => setProfile({ phone: e.target.value })}
+          inputMode="tel"
+          maxLength={16}
+        />
+      </Field>
+      <Field label="City">
+        <select
+          className={fieldClass}
+          value={profile.city}
+          onChange={(e) => setProfile({ city: e.target.value })}
+        >
+          {CITIES.map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Area">
+        <input
+          className={fieldClass}
+          value={profile.area}
+          onChange={(e) => setProfile({ area: e.target.value })}
+          maxLength={40}
+        />
+      </Field>
+      <button className="w-full rounded-control bg-navy p-3 font-bold text-white">
+        Save details
+      </button>
+      <p className="text-xs text-muted">Marketplace profile is stored on this device.</p>
+    </form>
   );
 }
