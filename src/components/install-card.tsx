@@ -10,12 +10,15 @@ type InstallPrompt = Event & {
 
 function standalone() {
   const nav = navigator as Navigator & { standalone?: boolean };
-  return window.matchMedia("(display-mode: standalone)").matches || Boolean(nav.standalone);
+  const capacitor = (window as Window & { Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string } }).Capacitor;
+  const native = capacitor?.isNativePlatform?.() || capacitor?.getPlatform?.() === "android" || capacitor?.getPlatform?.() === "ios";
+  const androidWebView = /Android/i.test(nav.userAgent) && /\bwv\b/i.test(nav.userAgent);
+  return Boolean(native || androidWebView || window.matchMedia("(display-mode: standalone)").matches || nav.standalone);
 }
 
 export function InstallCard() {
   const [promptEvent, setPromptEvent] = useState<InstallPrompt | null>(null);
-  const [installed, setInstalled] = useState(false);
+  const [installed, setInstalled] = useState(true);
   const [ios, setIos] = useState(false);
 
   useEffect(() => {
