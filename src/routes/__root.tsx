@@ -3,7 +3,7 @@ import { AuthProvider } from "@/lib/auth/provider";
 import { AppShell } from "@/components/shell";
 import appCss from "../styles.css?url";
 
-const APP_NAME = "Falcon";
+const APP_NAME = "Falcon — Commerce, Real Estate & Partner Network";
 
 export const Route = createRootRoute({
   head: () => ({
@@ -13,9 +13,10 @@ export const Route = createRootRoute({
       { title: APP_NAME },
       {
         name: "description",
-        content: "Falcon — buy and sell nearby. Mobiles, vehicles, homes, jobs, and everything in between.",
+        content:
+          "Falcon — verified peer-to-peer marketplace, real estate discovery, authorized partner agency network, and premium seller tools.",
       },
-      { name: "theme-color", content: "#00B8D0" },
+      { name: "theme-color", content: "#0a3d7a" },
     ],
     links: [
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
@@ -23,7 +24,7 @@ export const Route = createRootRoute({
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap",
       },
       { rel: "stylesheet", href: appCss },
       { rel: "manifest", href: "/manifest.webmanifest" },

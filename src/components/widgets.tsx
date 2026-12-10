@@ -35,8 +35,18 @@ export function CategoryIcon({ slug, className }: { slug: string; className?: st
   return <Icon className={className} strokeWidth={1.75} aria-hidden="true" />;
 }
 
-export function PriceTag({ listing, className }: { listing: Pick<Listing, "price" | "kind">; className?: string }) {
-  return <span className={cn("tabular-nums font-extrabold tracking-tight", className)}>{formatPrice(listing)}</span>;
+export function PriceTag({
+  listing,
+  className,
+}: {
+  listing: Pick<Listing, "price" | "kind">;
+  className?: string;
+}) {
+  return (
+    <span className={cn("font-mono tabular-nums font-semibold tracking-tight", className)}>
+      {formatPrice(listing)}
+    </span>
+  );
 }
 
 export function BackButton({ onBack, light = false }: { onBack?: () => void; light?: boolean }) {
@@ -55,11 +65,11 @@ export function BackButton({ onBack, light = false }: { onBack?: () => void; lig
         else void navigate({ to: "/" });
       }}
       className={cn(
-        "grid size-11 place-items-center rounded-full transition-transform duration-150 ease-out active:scale-[0.96]",
-        light ? "bg-surface text-ink shadow-sheet" : "text-ink",
+        "grid min-h-11 min-w-11 place-items-center rounded-full transition-transform duration-150 ease-out active:scale-[0.96]",
+        light ? "bg-surface/95 text-ink shadow-sheet backdrop-blur-sm" : "text-ink hover:bg-desk",
       )}
     >
-      <ChevronLeft className="size-6" strokeWidth={2} />
+      <ChevronLeft className="size-5" strokeWidth={2} />
     </button>
   );
 }
@@ -74,10 +84,12 @@ export function ScreenHeader({
   right?: ReactNode;
 }) {
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center gap-1 border-b border-line bg-paper/95 px-1 backdrop-blur-md">
+    <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-line bg-surface/95 px-2 backdrop-blur-md md:px-4">
       <BackButton onBack={onBack} />
-      <h1 className="min-w-0 flex-1 truncate text-base font-extrabold tracking-tight">{title}</h1>
-      {right ? <div className="pr-1">{right}</div> : null}
+      <h1 className="min-w-0 flex-1 truncate text-base font-bold tracking-tight text-ink">
+        {title}
+      </h1>
+      {right ? <div className="shrink-0 pr-1">{right}</div> : null}
     </header>
   );
 }
@@ -94,9 +106,11 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="mx-auto flex max-w-xs flex-col items-center px-6 py-16 text-center">
-      <div className="grid size-16 place-items-center rounded-full bg-brand-soft text-navy shadow-[inset_0_0_0_1px_rgb(0_184_208_/_0.15)]">{icon}</div>
-      <h2 className="mt-5 text-lg font-extrabold tracking-tight">{title}</h2>
+    <div className="mx-auto flex max-w-sm flex-col items-center px-6 py-16 text-center">
+      <div className="grid size-14 place-items-center rounded-card border border-line bg-surface text-navy">
+        {icon}
+      </div>
+      <h2 className="mt-5 text-lg font-bold tracking-tight text-ink">{title}</h2>
       <p className="mt-1.5 text-sm leading-relaxed text-muted">{body}</p>
       {action ? <div className="mt-6">{action}</div> : null}
     </div>
@@ -106,14 +120,14 @@ export function EmptyState({
 export function Avatar({ name }: { name: string }) {
   const letter = name.trim().charAt(0).toUpperCase() || "F";
   return (
-    <span className="grid size-11 shrink-0 place-items-center rounded-full bg-navy text-sm font-extrabold text-surface shadow-sm">
+    <span className="grid size-11 shrink-0 place-items-center rounded-full bg-navy text-sm font-bold text-surface">
       {letter}
     </span>
   );
 }
 
 export const press =
-  "transition-transform duration-150 ease-out active:scale-[0.96] disabled:pointer-events-none disabled:opacity-50";
+  "transition-transform duration-150 ease-out active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50";
 
 export function PrimaryButton({
   children,
@@ -125,7 +139,7 @@ export function PrimaryButton({
       type="button"
       className={cn(
         press,
-        "inline-flex h-12 items-center justify-center gap-2 rounded-control bg-navy px-4 text-base font-extrabold text-surface shadow-[0_2px_8px_rgb(8_72_152_/_0.25)]",
+        "inline-flex min-h-11 items-center justify-center gap-2 rounded-control bg-navy px-5 py-2.5 text-sm font-semibold text-surface whitespace-nowrap transition-colors hover:bg-navy/90",
         className,
       )}
       {...props}
@@ -145,7 +159,7 @@ export function GhostButton({
       type="button"
       className={cn(
         press,
-        "inline-flex h-12 items-center justify-center gap-2 rounded-control border border-line bg-surface px-4 text-base font-bold text-ink",
+        "inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-line bg-surface px-5 py-2.5 text-sm font-semibold text-ink whitespace-nowrap transition-colors hover:bg-desk/60",
         className,
       )}
       {...props}
@@ -155,30 +169,24 @@ export function GhostButton({
   );
 }
 
-export function Field({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
+export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-sm font-extrabold text-ink">{label}</span>
+      <span className="mb-1.5 block text-sm font-semibold text-ink">{label}</span>
       {children}
     </label>
   );
 }
 
 export const fieldClass =
-  "h-12 w-full rounded-control border border-line bg-surface px-3.5 text-base font-semibold text-ink outline-none transition-[border-color,box-shadow] placeholder:font-medium placeholder:text-muted focus:border-navy focus:shadow-[0_0_0_3px_rgb(8_72_152_/_0.12)]";
+  "h-11 w-full rounded-control border border-line bg-surface px-3.5 text-sm font-medium text-ink outline-none transition-[border-color,box-shadow] placeholder:text-muted focus:border-navy focus:shadow-[0_0_0_3px_rgb(10_61_122_/_0.12)]";
 
 export function TextLink({
   to,
   children,
   className,
 }: {
-  to: "/" | "/sell" | "/saved" | "/ads" | "/chats" | "/account" | "/search";
+  to: "/" | "/sell" | "/saved" | "/ads" | "/chats" | "/account" | "/search" | "/real-estate" | "/agency" | "/premium" | "/admin";
   children: ReactNode;
   className?: string;
 }) {
@@ -187,7 +195,7 @@ export function TextLink({
       to={to}
       className={cn(
         press,
-        "inline-flex h-12 items-center justify-center rounded-control bg-navy px-5 text-base font-extrabold text-surface shadow-[0_2px_8px_rgb(8_72_152_/_0.25)]",
+        "inline-flex min-h-11 items-center justify-center rounded-control bg-navy px-5 py-2.5 text-sm font-semibold text-surface whitespace-nowrap",
         className,
       )}
     >

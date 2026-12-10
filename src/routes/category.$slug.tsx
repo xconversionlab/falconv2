@@ -1,8 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { ListingGrid } from "@/components/listing-card";
-import { EmptyState, ScreenHeader } from "@/components/widgets";
-import { CategoryIcon } from "@/components/widgets";
+import { CategoryIcon, EmptyState, ScreenHeader } from "@/components/widgets";
 import {
   ALL_CITY,
   CATEGORIES,
@@ -30,57 +29,72 @@ function CategoryPage() {
   const items = queryListings(
     listings.filter((listing) => !reported.includes(listing.id)),
     {
-    category: slug,
-    city: city === ALL_CITY ? null : city,
-    sort,
-    condition: condition || null,
-  });
+      category: slug,
+      city: city === ALL_CITY ? null : city,
+      sort,
+      condition: condition || null,
+    },
+  );
 
   if (!known) {
     return (
-      <div>
+      <div className="mx-auto max-w-5xl">
         <ScreenHeader title="Category" />
-        <EmptyState icon={<CategoryIcon slug="mobiles" className="size-7" />} title="No such category" body="Pick a category from the home board." />
+        <EmptyState
+          icon={<CategoryIcon slug="mobiles" className="size-7" />}
+          title="No such category"
+          body="Pick a category from the marketplace home."
+        />
       </div>
     );
   }
 
   return (
-    <div className="min-h-full pb-6">
-      <ScreenHeader title={categoryLabel(slug)} />
-      <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 py-3">
-        <FilterChip active={sort === "new"} onClick={() => setSort("new")}>
-          Newest
-        </FilterChip>
-        <FilterChip active={sort === "low"} onClick={() => setSort("low")}>
-          Price ↑
-        </FilterChip>
-        <FilterChip active={sort === "high"} onClick={() => setSort("high")}>
-          Price ↓
-        </FilterChip>
-        {CONDITIONS.map((item) => (
-          <FilterChip
-            key={item.id}
-            active={condition === item.id}
-            onClick={() => setCondition((current) => (current === item.id ? "" : item.id))}
-          >
-            {item.label}
-          </FilterChip>
-        ))}
+    <div className="min-h-full pb-12">
+      <div className="md:hidden">
+        <ScreenHeader title={categoryLabel(slug)} />
       </div>
-      <div className="px-4">
-        <p className="mb-3 text-xs font-extrabold text-muted">
-          {city === ALL_CITY ? "All India" : city} · {items.length} ads
-        </p>
-        {items.length ? (
-          <ListingGrid items={items} />
-        ) : (
-          <EmptyState
-            icon={<CategoryIcon slug={slug} className="size-7" />}
-            title="No ads here"
-            body="Try another condition, or switch the city from the home screen."
-          />
-        )}
+      <div className="mx-auto max-w-7xl px-4 py-4 md:px-6 md:py-8">
+        <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
+          <div>
+            <h1 className="hidden text-2xl font-bold text-ink md:block">{categoryLabel(slug)}</h1>
+            <p className="text-xs font-medium text-muted">
+              {city === ALL_CITY ? "All India" : city} · {items.length} ads
+            </p>
+          </div>
+          <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
+            <FilterChip active={sort === "new"} onClick={() => setSort("new")}>
+              Newest
+            </FilterChip>
+            <FilterChip active={sort === "low"} onClick={() => setSort("low")}>
+              Price ↑
+            </FilterChip>
+            <FilterChip active={sort === "high"} onClick={() => setSort("high")}>
+              Price ↓
+            </FilterChip>
+            {CONDITIONS.map((item) => (
+              <FilterChip
+                key={item.id}
+                active={condition === item.id}
+                onClick={() => setCondition((current) => (current === item.id ? "" : item.id))}
+              >
+                {item.label}
+              </FilterChip>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-4">
+          {items.length ? (
+            <ListingGrid items={items} />
+          ) : (
+            <EmptyState
+              icon={<CategoryIcon slug={slug} className="size-7" />}
+              title="No ads here"
+              body="Try another condition, or switch your city filter."
+            />
+          )}
+        </div>
       </div>
     </div>
   );
@@ -100,8 +114,10 @@ function FilterChip({
       type="button"
       onClick={onClick}
       className={cn(
-        "h-10 shrink-0 rounded-full px-3.5 text-sm font-extrabold transition-colors",
-        active ? "bg-navy text-surface shadow-[0_1px_4px_rgb(8_72_152_/_0.25)]" : "border border-line bg-surface text-ink",
+        "h-10 shrink-0 rounded-full px-3.5 text-xs font-semibold transition-colors",
+        active
+          ? "bg-navy text-surface"
+          : "border border-line bg-surface text-ink hover:bg-paper",
       )}
     >
       {children}

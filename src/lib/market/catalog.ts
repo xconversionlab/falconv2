@@ -1,3 +1,5 @@
+import { MEDIA } from "@/lib/market/media";
+
 export type Condition = "new" | "like-new" | "good" | "fair";
 export type Kind = "sale" | "rent" | "job";
 export type SortKey = "new" | "low" | "high";
@@ -18,6 +20,9 @@ export type Listing = {
   createdAt: number;
   status: "active" | "sold";
   views: number;
+  featured?: boolean;
+  verifiedByAgency?: boolean;
+  flagged?: boolean;
 };
 
 export type Seller = {
@@ -107,7 +112,7 @@ export const PHOTO_LIBRARY: Record<string, string[]> = {
 };
 
 const DAY = 86_400_000;
-const ANCHOR = Date.UTC(2026, 10, 28, 3, 30, 0);
+const ANCHOR = Date.UTC(2026, 11, 8, 9, 30, 0);
 const ago = (days: number, hours = 0) => ANCHOR - days * DAY - hours * 3_600_000;
 
 export const SELLERS: Record<string, Seller> = {
@@ -151,6 +156,8 @@ export const SEED_LISTINGS: Listing[] = [
     createdAt: ago(0, 3),
     status: "active",
     views: 146,
+    featured: true,
+    verifiedByAgency: true,
   },
   {
     id: "ad_phone2",
@@ -187,6 +194,7 @@ export const SEED_LISTINGS: Listing[] = [
     createdAt: ago(1, 6),
     status: "active",
     views: 312,
+    verifiedByAgency: true,
   },
   {
     id: "ad_suv",
@@ -205,6 +213,7 @@ export const SEED_LISTINGS: Listing[] = [
     createdAt: ago(3),
     status: "active",
     views: 540,
+    featured: true,
   },
   {
     id: "ad_moto",
@@ -241,6 +250,8 @@ export const SEED_LISTINGS: Listing[] = [
     createdAt: ago(0, 8),
     status: "active",
     views: 188,
+    featured: true,
+    verifiedByAgency: true,
   },
   {
     id: "ad_cans",
@@ -277,6 +288,7 @@ export const SEED_LISTINGS: Listing[] = [
     createdAt: ago(2),
     status: "active",
     views: 134,
+    verifiedByAgency: true,
   },
   {
     id: "ad_tv",
@@ -631,6 +643,18 @@ export const SEED_THREADS: Thread[] = [
   },
 ];
 
+const SYNONYMS: Record<string, string[]> = {
+  phone: ["smartphone", "mobile", "mobiles", "sim"],
+  mobile: ["smartphone", "phone", "mobiles"],
+  bike: ["motorcycle", "bicycle", "cycle"],
+  mac: ["laptop", "computer"],
+  laptop: ["memory", "electronics", "computer"],
+  house: ["flat", "bhk", "villa", "property", "apartment"],
+  flat: ["bhk", "apartment", "property", "rent"],
+  couch: ["sofa", "furniture"],
+  audio: ["speaker", "headphones"],
+};
+
 export function categoryLabel(slug: string) {
   return CATEGORIES.find((c) => c.slug === slug)?.label ?? "Category";
 }
@@ -646,6 +670,12 @@ export function formatInr(amount: number) {
     currency: "INR",
     maximumFractionDigits: 0,
   }).format(amount);
+}
+
+export function formatCompactInr(amount: number) {
+  if (amount >= 10_000_000) return `₹${(amount / 10_000_000).toFixed(2).replace(/\.00$/, "")} Cr`;
+  if (amount >= 100_000) return `₹${(amount / 100_000).toFixed(2).replace(/\.00$/, "")} L`;
+  return formatInr(amount);
 }
 
 export function formatPrice(listing: Pick<Listing, "price" | "kind">) {
@@ -680,10 +710,14 @@ export type ListingQuery = {
   status?: "active" | "sold" | "any";
   sellerId?: string;
   ids?: string[];
+  verifiedOnly?: boolean;
+  featuredOnly?: boolean;
+  negotiableOnly?: boolean;
 };
 
 export function queryListings(listings: Listing[], query: ListingQuery) {
   const text = query.q?.trim().toLowerCase() ?? "";
+  const tokens = text ? text.split(/\s+/).filter(Boolean) : [];
   const status = query.status ?? "active";
   const filtered = listings.filter((listing) => {
     if (status !== "any" && listing.status !== status) return false;
@@ -694,9 +728,18 @@ export function queryListings(listings: Listing[], query: ListingQuery) {
     if (query.condition && listing.condition !== query.condition) return false;
     if (query.min != null && listing.price < query.min) return false;
     if (query.max != null && listing.price > query.max) return false;
-    if (text) {
-      const hay = `${listing.title} ${listing.description} ${listing.area} ${listing.city} ${categoryLabel(listing.category)}`.toLowerCase();
-      if (!hay.includes(text)) return false;
+    if (query.verifiedOnly && !listing.verifiedByAgency) return false;
+    if (query.featuredOnly && !listing.featured) return false;
+    if (query.negotiableOnly && !listing.negotiable) return false;
+    if (tokens.length > 0) {
+      const hay =
+        `${listing.title} ${listing.description} ${listing.area} ${listing.city} ${categoryLabel(listing.category)}`.toLowerCase();
+      const matchedAll = tokens.every((tok) => {
+        if (hay.includes(tok)) return true;
+        const syns = SYNONYMS[tok];
+        return syns ? syns.some((s) => hay.includes(s)) : false;
+      });
+      if (!matchedAll) return false;
     }
     return true;
   });
@@ -704,6 +747,7 @@ export function queryListings(listings: Listing[], query: ListingQuery) {
   return filtered.sort((a, b) => {
     if (sort === "low") return a.price - b.price;
     if (sort === "high") return b.price - a.price;
+    if (Boolean(a.featured) !== Boolean(b.featured)) return a.featured ? -1 : 1;
     return b.createdAt - a.createdAt;
   });
 }
@@ -776,3 +820,861 @@ export function buyerFollowUp(text: string, listing: Listing) {
   }
   return `Thanks. Is this evening alright for a look in ${listing.area}?`;
 }
+
+/* ──────────────────────── REAL ESTATE VERTICAL ──────────────────────── */
+
+export type PropertyType = "residential" | "commercial" | "land";
+export type PropertyIntent = "buy" | "rent" | "lease";
+export type Furnishing = "furnished" | "semi-furnished" | "unfurnished" | "na";
+
+export type Broker = {
+  id: string;
+  name: string;
+  agencyName: string;
+  city: string;
+  since: string;
+  rating: number;
+  closedDeals: number;
+  phone: string;
+  reraReg: string;
+  verified: boolean;
+  bio: string;
+};
+
+export type Property = {
+  id: string;
+  title: string;
+  type: PropertyType;
+  intent: PropertyIntent;
+  price: number;
+  areaSqFt: number;
+  bedrooms: number | null;
+  bathrooms: number | null;
+  furnishing: Furnishing;
+  city: string;
+  locality: string;
+  mapX: number;
+  mapY: number;
+  reraId: string;
+  verified: boolean;
+  featured: boolean;
+  brokerId: string;
+  images: string[];
+  amenities: string[];
+  description: string;
+  createdAt: number;
+  status: "available" | "reserved" | "closed";
+};
+
+export type SiteVisit = {
+  id: string;
+  propertyId: string;
+  propertyTitle: string;
+  brokerName: string;
+  visitorName: string;
+  visitorPhone: string;
+  date: string;
+  slot: string;
+  mode: "in-person" | "video-walkthrough";
+  status: "scheduled" | "completed" | "cancelled";
+  createdAt: number;
+};
+
+export const BROKERS: Record<string, Broker> = {
+  b_aravind: {
+    id: "b_aravind",
+    name: "Aravind Deshmukh",
+    agencyName: "Skyline & Co. Realty",
+    city: "Mumbai",
+    since: "2018",
+    rating: 4.9,
+    closedDeals: 84,
+    phone: "+91 98201 44100",
+    reraReg: "A51800024912",
+    verified: true,
+    bio: "Specializes in South & West Mumbai sea-facing residences and verified RERA inventory.",
+  },
+  b_kavya: {
+    id: "b_kavya",
+    name: "Kavya Subramanian",
+    agencyName: "Meridian Commercial Partners",
+    city: "Bengaluru",
+    since: "2020",
+    rating: 4.8,
+    closedDeals: 52,
+    phone: "+91 98450 31880",
+    reraReg: "PRM/KA/RERA/1251/446",
+    verified: true,
+    bio: "Grade-A commercial offices, co-working floors, and long-term corporate leases across Bengaluru.",
+  },
+  b_siddharth: {
+    id: "b_siddharth",
+    name: "Siddharth Kulkarni",
+    agencyName: "Deccan Land Advisory",
+    city: "Pune",
+    since: "2017",
+    rating: 4.7,
+    closedDeals: 67,
+    phone: "+91 97650 88219",
+    reraReg: "A52100018304",
+    verified: true,
+    bio: "Clear-title NA plots, gated hillside estates, and peri-urban land parcels around Pune & Lonavala.",
+  },
+  b_nisha: {
+    id: "b_nisha",
+    name: "Nisha Malhotra",
+    agencyName: "Capital Crest Homes",
+    city: "Delhi",
+    since: "2021",
+    rating: 4.9,
+    closedDeals: 41,
+    phone: "+91 98110 73290",
+    reraReg: "DLRERA2021A0049",
+    verified: true,
+    bio: "South Delhi builder floors, diplomatic enclave rentals, and retail corner storefronts.",
+  },
+};
+
+export const SEED_PROPERTIES: Property[] = [
+  {
+    id: "prop_bandra_sky",
+    title: "Skyline Terrace Residence, 3 BHK Sea-View",
+    type: "residential",
+    intent: "buy",
+    price: 42500000,
+    areaSqFt: 2150,
+    bedrooms: 3,
+    bathrooms: 3,
+    furnishing: "semi-furnished",
+    city: "Mumbai",
+    locality: "Pali Hill, Bandra West",
+    mapX: 24,
+    mapY: 58,
+    reraId: "P51800048112",
+    verified: true,
+    featured: true,
+    brokerId: "b_aravind",
+    images: [MEDIA.estateModernVilla, "/photos/flat.jpg"],
+    amenities: ["Private deck", "2 covered parking", "EV charging", "24x7 concierge"],
+    description:
+      "Corner 3 BHK residence with wrap-around limestone terrace, floor-to-ceiling glazing, and unobstructed Arabian Sea horizon views. Ready for immediate possession.",
+    createdAt: ago(0, 4),
+    status: "available",
+  },
+  {
+    id: "prop_indiranagar_hub",
+    title: "Grade-A Glass Workspace Floor, 4,800 sq.ft",
+    type: "commercial",
+    intent: "lease",
+    price: 385000,
+    areaSqFt: 4800,
+    bedrooms: null,
+    bathrooms: 4,
+    furnishing: "furnished",
+    city: "Bengaluru",
+    locality: "100 Feet Road, Indiranagar",
+    mapX: 46,
+    mapY: 74,
+    reraId: "PRM/KA/COM/8812",
+    verified: true,
+    featured: true,
+    brokerId: "b_kavya",
+    images: [MEDIA.estateCommercialTower, "/photos/table.jpg"],
+    amenities: ["64 workstations", "3 acoustic pods", "100% DG backup", "Metro 300m"],
+    description:
+      "Plug-and-play sunlit executive floor featuring acoustic baffles, oak collaboration tables, boardroom AV, and dedicated reception.",
+    createdAt: ago(1, 2),
+    status: "available",
+  },
+  {
+    id: "prop_mulshi_plot",
+    title: "Demarcated Hillside NA Villa Plot, 6,200 sq.ft",
+    type: "land",
+    intent: "buy",
+    price: 11800000,
+    areaSqFt: 6200,
+    bedrooms: null,
+    bathrooms: null,
+    furnishing: "na",
+    city: "Pune",
+    locality: "Mulshi Valley Corridor",
+    mapX: 30,
+    mapY: 61,
+    reraId: "P52100051090",
+    verified: true,
+    featured: true,
+    brokerId: "b_siddharth",
+    images: [MEDIA.estateLandPlot],
+    amenities: ["Clear 7/12 extract", "12m paved road", "Underground water & power", "Gated perimeter"],
+    description:
+      "Collector-sanctioned NA residential plot inside a quiet lakeside enclave 35 minutes from Kothrud. Immediate registration and boundary demarcation complete.",
+    createdAt: ago(1, 7),
+    status: "available",
+  },
+  {
+    id: "prop_gk2_floor",
+    title: "Sunlit 4 BHK Designer Builder Floor",
+    type: "residential",
+    intent: "rent",
+    price: 145000,
+    areaSqFt: 2800,
+    bedrooms: 4,
+    bathrooms: 4,
+    furnishing: "furnished",
+    city: "Delhi",
+    locality: "Greater Kailash II",
+    mapX: 43,
+    mapY: 26,
+    reraId: "DLRERA2025R0192",
+    verified: true,
+    featured: false,
+    brokerId: "b_nisha",
+    images: ["/photos/flat.jpg", "/photos/dine.jpg"],
+    amenities: ["Private lift", "Italian marble", "Servant quarter", "Park facing"],
+    description:
+      "Newly completed second-floor residence overlooking central park. Custom oak joinery, modular kitchen, and dual stilt parking bays.",
+    createdAt: ago(2, 5),
+    status: "available",
+  },
+  {
+    id: "prop_koramangala_studio",
+    title: "Corner Retail & Café Unit, Ground Floor",
+    type: "commercial",
+    intent: "buy",
+    price: 26500000,
+    areaSqFt: 1650,
+    bedrooms: null,
+    bathrooms: 2,
+    furnishing: "semi-furnished",
+    city: "Bengaluru",
+    locality: "4th Block, Koramangala",
+    mapX: 48,
+    mapY: 76,
+    reraId: "PRM/KA/RET/4021",
+    verified: false,
+    featured: false,
+    brokerId: "b_kavya",
+    images: [MEDIA.estateCommercialTower],
+    amenities: ["28ft glass frontage", "Grease trap ready", "3-phase power", "Valet bay"],
+    description:
+      "High-footfall corner commercial unit suited for flagship retail, specialty café, or boutique studio. Active occupancy certificate.",
+    createdAt: ago(3, 4),
+    status: "available",
+  },
+  {
+    id: "prop_adyar_apt",
+    title: "East-Facing 2 BHK Garden Apartment",
+    type: "residential",
+    intent: "rent",
+    price: 36000,
+    areaSqFt: 1180,
+    bedrooms: 2,
+    bathrooms: 2,
+    furnishing: "furnished",
+    city: "Chennai",
+    locality: "Adyar Boat Club Road",
+    mapX: 54,
+    mapY: 79,
+    reraId: "TN/29/BLD/0241",
+    verified: true,
+    featured: false,
+    brokerId: "b_kavya",
+    images: ["/photos/flat.jpg", "/photos/bed.jpg"],
+    amenities: ["Covered parking", "Modular kitchen", "Balcony garden", "Security"],
+    description:
+      "Quiet tree-lined street, abundant cross ventilation, wardrobes in both bedrooms, and walkable access to Adyar river promenade.",
+    createdAt: ago(4, 1),
+    status: "available",
+  },
+  {
+    id: "prop_powai_lake",
+    title: "Lakeside 3 BHK Loft with Study",
+    type: "residential",
+    intent: "lease",
+    price: 110000,
+    areaSqFt: 1790,
+    bedrooms: 3,
+    bathrooms: 3,
+    furnishing: "furnished",
+    city: "Mumbai",
+    locality: "Hiranandani Gardens, Powai",
+    mapX: 28,
+    mapY: 56,
+    reraId: "P51800039901",
+    verified: true,
+    featured: false,
+    brokerId: "b_aravind",
+    images: [MEDIA.estateModernVilla, "/photos/sofa.jpg"],
+    amenities: ["Clubhouse access", "Home office nook", "High floor", "2 parking slots"],
+    description:
+      "Corporate-ready lease apartment overlooking Powai Lake, complete with ergonomic study room and full appliance package.",
+    createdAt: ago(5),
+    status: "available",
+  },
+  {
+    id: "prop_hyderabad_tech_land",
+    title: "Commercial Corner Plot near Financial District",
+    type: "land",
+    intent: "lease",
+    price: 290000,
+    areaSqFt: 14500,
+    bedrooms: null,
+    bathrooms: null,
+    furnishing: "na",
+    city: "Hyderabad",
+    locality: "Nanakramguda, Gachibowli",
+    mapX: 51,
+    mapY: 62,
+    reraId: "P02400006712",
+    verified: true,
+    featured: false,
+    brokerId: "b_siddharth",
+    images: [MEDIA.estateLandPlot],
+    amenities: ["100ft highway frontage", "Commercial zoning", "Long lease 15y", "Boundary wall"],
+    description:
+      "Prime build-to-suit commercial land parcel along the ORR service corridor, ideal for EV showroom, logistics hub, or modular office.",
+    createdAt: ago(6),
+    status: "available",
+  },
+];
+
+export const SEED_SITE_VISITS: SiteVisit[] = [
+  {
+    id: "sv_1",
+    propertyId: "prop_bandra_sky",
+    propertyTitle: "Skyline Terrace Residence, 3 BHK Sea-View",
+    brokerName: "Aravind Deshmukh",
+    visitorName: "Riya Sen",
+    visitorPhone: "90000 10001",
+    date: "2026-12-12",
+    slot: "11:00 AM",
+    mode: "in-person",
+    status: "scheduled",
+    createdAt: ago(0, 6),
+  },
+];
+
+export type PropertyQuery = {
+  q?: string;
+  type?: PropertyType | "";
+  intent?: PropertyIntent | "";
+  city?: string;
+  furnishing?: Furnishing | "";
+  minBeds?: number | null;
+  maxPrice?: number | null;
+  verifiedOnly?: boolean;
+};
+
+export function queryProperties(properties: Property[], q: PropertyQuery) {
+  const text = q.q?.trim().toLowerCase() ?? "";
+  return properties
+    .filter((p) => {
+      if (q.type && p.type !== q.type) return false;
+      if (q.intent && p.intent !== q.intent) return false;
+      if (q.city && q.city !== ALL_CITY && p.city !== q.city) return false;
+      if (q.furnishing && p.furnishing !== q.furnishing) return false;
+      if (q.minBeds && (!p.bedrooms || p.bedrooms < q.minBeds)) return false;
+      if (q.maxPrice != null && p.price > q.maxPrice) return false;
+      if (q.verifiedOnly && !p.verified) return false;
+      if (text) {
+        const hay = `${p.title} ${p.locality} ${p.city} ${p.type} ${p.description}`.toLowerCase();
+        if (!hay.includes(text)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (a.featured !== b.featured) return a.featured ? -1 : 1;
+      return b.createdAt - a.createdAt;
+    });
+}
+
+export function formatPropertyPrice(p: Pick<Property, "price" | "intent">) {
+  const formatted = formatCompactInr(p.price);
+  return p.intent === "rent" || p.intent === "lease" ? `${formatted}/mo` : formatted;
+}
+
+/* ──────────────────────── FALCON AGENCY VERTICAL ──────────────────────── */
+
+export type PartnerTier = "Associate" | "Certified Inspector" | "City Lead";
+
+export type LocalAgencyProfile = {
+  applied: boolean;
+  name: string;
+  phone: string;
+  city: string;
+  experience: string;
+  status: "none" | "pending" | "approved" | "rejected" | "suspended";
+  tier: PartnerTier;
+  commissionRate: number;
+};
+
+export type AgencyLead = {
+  id: string;
+  sellerName: string;
+  itemTitle: string;
+  category: string;
+  city: string;
+  askingPrice: number;
+  estimatedResale: number;
+  stage: "sourced" | "inspected" | "valued" | "acquired" | "listed";
+  inspectionNotes: string;
+  createdAt: number;
+};
+
+export type AgencyInventoryItem = {
+  id: string;
+  title: string;
+  category: string;
+  city: string;
+  acquiredCost: number;
+  listPrice: number;
+  grade: "A+" | "A" | "B";
+  status: "in-stock" | "reserved" | "sold";
+  createdAt: number;
+};
+
+export type AgencyDeal = {
+  id: string;
+  title: string;
+  direction: "buy" | "sell";
+  amount: number;
+  commissionRate: number;
+  commissionAmount: number;
+  status: "submitted" | "accepted" | "completed" | "declined";
+  partnerName: string;
+  city: string;
+  createdAt: number;
+};
+
+export type PayoutRequest = {
+  id: string;
+  partnerName: string;
+  amount: number;
+  upiOrBank: string;
+  status: "pending" | "simulated-paid" | "rejected";
+  createdAt: number;
+};
+
+export const SEED_LOCAL_AGENCY: LocalAgencyProfile = {
+  applied: true,
+  name: "Riya Sen",
+  phone: "+91 90000 10001",
+  city: "Mumbai",
+  experience: "3 years sourcing pre-owned Apple devices, mirrorless cameras, and home furnishings across Bandra & Andheri.",
+  status: "approved",
+  tier: "Certified Inspector",
+  commissionRate: 6,
+};
+
+export const SEED_AGENCY_LEADS: AgencyLead[] = [
+  {
+    id: "lead_1",
+    sellerName: "Kunal Deshpande",
+    itemTitle: "MacBook Pro 14 M3, 18 GB",
+    category: "electronics",
+    city: "Mumbai",
+    askingPrice: 108000,
+    estimatedResale: 124000,
+    stage: "inspected",
+    inspectionNotes: "Battery cycle count 42, zero dead pixels, original 70W MagSafe charger verified.",
+    createdAt: ago(0, 4),
+  },
+  {
+    id: "lead_2",
+    sellerName: "Sana Sheikh",
+    itemTitle: "Sony A7 IV Body + 28-70mm",
+    category: "electronics",
+    city: "Mumbai",
+    askingPrice: 142000,
+    estimatedResale: 162000,
+    stage: "valued",
+    inspectionNotes: "Shutter count 8,400, clean sensor, original invoice & dual batteries present.",
+    createdAt: ago(1, 3),
+  },
+  {
+    id: "lead_3",
+    sellerName: "Harshvardhan Nair",
+    itemTitle: "Royal Enfield Interceptor 650 (2023)",
+    category: "vehicles",
+    city: "Pune",
+    askingPrice: 245000,
+    estimatedResale: 278000,
+    stage: "sourced",
+    inspectionNotes: "Scheduled physical inspection & RC verification in Kothrud.",
+    createdAt: ago(2),
+  },
+];
+
+export const SEED_AGENCY_INVENTORY: AgencyInventoryItem[] = [
+  {
+    id: "inv_1",
+    title: "iPhone 15 Pro 256 GB, Natural Titanium",
+    category: "mobiles",
+    city: "Mumbai",
+    acquiredCost: 76000,
+    listPrice: 86500,
+    grade: "A+",
+    status: "in-stock",
+    createdAt: ago(1),
+  },
+  {
+    id: "inv_2",
+    title: "Herman Miller Aeron Size B",
+    category: "furniture",
+    city: "Bengaluru",
+    acquiredCost: 44000,
+    listPrice: 54900,
+    grade: "A",
+    status: "reserved",
+    createdAt: ago(3),
+  },
+  {
+    id: "inv_3",
+    title: "Fujifilm X-T5 Mirrorless Body",
+    category: "electronics",
+    city: "Mumbai",
+    acquiredCost: 92000,
+    listPrice: 106000,
+    grade: "A+",
+    status: "sold",
+    createdAt: ago(6),
+  },
+];
+
+export const SEED_AGENCY_DEALS: AgencyDeal[] = [
+  {
+    id: "deal_1",
+    title: "Fujifilm X-T5 Mirrorless Body (Verified Resale)",
+    direction: "sell",
+    amount: 106000,
+    commissionRate: 6,
+    commissionAmount: 6360,
+    status: "completed",
+    partnerName: "Riya Sen",
+    city: "Mumbai",
+    createdAt: ago(5),
+  },
+  {
+    id: "deal_2",
+    title: "iPhone 15 Pro 256 GB — Direct Seller Acquisition",
+    direction: "buy",
+    amount: 76000,
+    commissionRate: 6,
+    commissionAmount: 4560,
+    status: "accepted",
+    partnerName: "Riya Sen",
+    city: "Mumbai",
+    createdAt: ago(2),
+  },
+  {
+    id: "deal_3",
+    title: "MacBook Pro 14 M3 — Inspection & Buy Quote",
+    direction: "buy",
+    amount: 108000,
+    commissionRate: 6,
+    commissionAmount: 6480,
+    status: "submitted",
+    partnerName: "Riya Sen",
+    city: "Mumbai",
+    createdAt: ago(0, 3),
+  },
+];
+
+export const SEED_PAYOUTS: PayoutRequest[] = [
+  {
+    id: "pay_1",
+    partnerName: "Riya Sen",
+    amount: 6360,
+    upiOrBank: "riya.sen@okicici (Simulated)",
+    status: "simulated-paid",
+    createdAt: ago(4),
+  },
+];
+
+export function estimateValuation(input: {
+  category: string;
+  condition: Condition;
+  ageYears: number;
+  basePrice: number;
+  commissionRate: number;
+}) {
+  const conditionFactor: Record<Condition, number> = {
+    new: 0.92,
+    "like-new": 0.84,
+    good: 0.72,
+    fair: 0.56,
+  };
+  const agePenalty = Math.max(0.45, 1 - input.ageYears * 0.09);
+  const categoryDemand: Record<string, number> = {
+    mobiles: 1.04,
+    electronics: 1.02,
+    vehicles: 0.98,
+    furniture: 0.9,
+    appliances: 0.88,
+  };
+  const demand = categoryDemand[input.category] ?? 0.94;
+  const resaleEstimate = Math.max(
+    500,
+    Math.round((input.basePrice * conditionFactor[input.condition] * agePenalty * demand) / 100) * 100,
+  );
+  const buyOffer = Math.round((resaleEstimate * 0.84) / 100) * 100;
+  const partnerCommission = Math.round((resaleEstimate * input.commissionRate) / 100);
+  return { buyOffer, resaleEstimate, partnerCommission };
+}
+
+/* ──────────────────────── PREMIUM SERVICES & BILLING ──────────────────────── */
+
+export type PlanId = "elite-buyer" | "elite-seller" | "business-pro" | "developer-pack" | "featured-boost";
+
+export type PremiumPlan = {
+  id: PlanId;
+  name: string;
+  audience: string;
+  price: number;
+  cadence: string;
+  kind: "subscription" | "boost";
+  limits: { label: string; value: string }[];
+  features: string[];
+};
+
+export type CartItem = {
+  id: string;
+  planId: PlanId;
+  title: string;
+  unitPrice: number;
+  qty: number;
+  targetListingId?: string;
+};
+
+export type Order = {
+  id: string;
+  items: CartItem[];
+  subtotal: number;
+  gst: number;
+  total: number;
+  paymentMethod: "Simulated UPI" | "Simulated Card" | "Agency Credit";
+  status: "simulated-paid";
+  createdAt: number;
+};
+
+export type ActiveSubscription = {
+  id: string;
+  planId: PlanId;
+  name: string;
+  price: number;
+  cadence: string;
+  status: "active" | "cancelled";
+  renewsOn: string;
+  subscriberName: string;
+};
+
+export const PREMIUM_PLANS: PremiumPlan[] = [
+  {
+    id: "elite-buyer",
+    name: "Elite Buyer",
+    audience: "For high-intent buyers & property seekers",
+    price: 999,
+    cadence: "per month",
+    kind: "subscription",
+    limits: [
+      { label: "Priority inspections", value: "Unlimited" },
+      { label: "Platform convenience fee", value: "₹0" },
+      { label: "Early listing alerts", value: "30 min head start" },
+    ],
+    features: [
+      "Direct broker & verified seller phone unlock",
+      "Priority real estate site visit slots",
+      "Agency inspection report access on electronics & vehicles",
+    ],
+  },
+  {
+    id: "elite-seller",
+    name: "Elite Seller",
+    audience: "For power individuals & collectors",
+    price: 1499,
+    cadence: "per month",
+    kind: "subscription",
+    limits: [
+      { label: "Featured ad boosts", value: "5 / month" },
+      { label: "Active ad slots", value: "15 concurrent" },
+      { label: "Search ranking lift", value: "Top-row priority" },
+    ],
+    features: [
+      "Verified Seller badge on every active ad",
+      "Auto-bump every 48 hours in local city feeds",
+      "Buyer intent insights & view conversion stats",
+    ],
+  },
+  {
+    id: "business-pro",
+    name: "Business Pro Storefront",
+    audience: "For multi-category resellers & dealers",
+    price: 4999,
+    cadence: "per month",
+    kind: "subscription",
+    limits: [
+      { label: "Active listings", value: "50 concurrent" },
+      { label: "Featured slots", value: "15 / month" },
+      { label: "City coverage", value: "Up to 5 cities" },
+    ],
+    features: [
+      "Dedicated dealer storefront & verified trust seal",
+      "Bulk inventory upload & multi-agent chat routing",
+      "Agency sourcing priority for verified stock",
+    ],
+  },
+  {
+    id: "developer-pack",
+    name: "Real Estate Developer Pack",
+    audience: "For brokerages & property developers",
+    price: 9999,
+    cadence: "per month",
+    kind: "subscription",
+    limits: [
+      { label: "Property listings", value: "Unlimited" },
+      { label: "Map pin spotlights", value: "10 / month" },
+      { label: "Site visit calendar", value: "Team-wide" },
+    ],
+    features: [
+      "RERA-verified badge & interactive map priority pin",
+      "Automated site-visit scheduling & video walkthroughs",
+      "Dedicated brokerage profile with closed-deal ledger",
+    ],
+  },
+];
+
+export const FEATURED_BOOST_PRODUCT: PremiumPlan = {
+  id: "featured-boost",
+  name: "Featured Listing Boost (14 Days)",
+  audience: "Single listing visibility boost",
+  price: 299,
+  cadence: "one-time",
+  kind: "boost",
+  limits: [
+    { label: "Duration", value: "14 days" },
+    { label: "Placement", value: "Featured strip + Top search" },
+  ],
+  features: ["Pins your ad in the Featured strip and top of category search."],
+};
+
+export const SEED_ORDERS: Order[] = [
+  {
+    id: "ORD-2026-1041",
+    items: [
+      {
+        id: "ci_seed_1",
+        planId: "elite-buyer",
+        title: "Elite Buyer Membership",
+        unitPrice: 999,
+        qty: 1,
+      },
+    ],
+    subtotal: 999,
+    gst: 180,
+    total: 1179,
+    paymentMethod: "Simulated UPI",
+    status: "simulated-paid",
+    createdAt: ago(5),
+  },
+];
+
+export const SEED_SUBSCRIPTIONS: ActiveSubscription[] = [
+  {
+    id: "sub_1",
+    planId: "elite-buyer",
+    name: "Elite Buyer",
+    price: 999,
+    cadence: "per month",
+    status: "active",
+    renewsOn: "2027-01-05",
+    subscriberName: "Riya Sen",
+  },
+];
+
+/* ──────────────────────── SUPER ADMIN CONSOLE ──────────────────────── */
+
+export type AdminUserRecord = {
+  id: string;
+  name: string;
+  email: string;
+  city: string;
+  role: "member" | "partner" | "broker" | "admin";
+  tier: "Standard" | "Elite Buyer" | "Elite Seller" | "Business Pro";
+  verified: boolean;
+  status: "active" | "suspended";
+  joinedYear: string;
+};
+
+export type PlatformSettings = {
+  commissionPercent: number;
+  featuredFeeInr: number;
+  siteVisitDepositInr: number;
+  autoApprovePrototypeAds: boolean;
+  maintenanceBanner: string;
+};
+
+export const SEED_ADMIN_USERS: AdminUserRecord[] = [
+  {
+    id: "u_riya",
+    name: "Riya Sen",
+    email: "riya.sen@falcon.demo",
+    city: "Mumbai",
+    role: "partner",
+    tier: "Elite Buyer",
+    verified: true,
+    status: "active",
+    joinedYear: "2026",
+  },
+  {
+    id: "u_aisha",
+    name: "Aisha Qureshi",
+    email: "aisha.q@falcon.demo",
+    city: "Mumbai",
+    role: "member",
+    tier: "Elite Seller",
+    verified: true,
+    status: "active",
+    joinedYear: "2021",
+  },
+  {
+    id: "u_aravind",
+    name: "Aravind Deshmukh",
+    email: "aravind@skyline.demo",
+    city: "Mumbai",
+    role: "broker",
+    tier: "Business Pro",
+    verified: true,
+    status: "active",
+    joinedYear: "2018",
+  },
+  {
+    id: "u_vikram",
+    name: "Vikram Shah",
+    email: "vikram.shah@falcon.demo",
+    city: "Delhi",
+    role: "member",
+    tier: "Standard",
+    verified: false,
+    status: "active",
+    joinedYear: "2018",
+  },
+  {
+    id: "u_kavya",
+    name: "Kavya Subramanian",
+    email: "kavya@meridian.demo",
+    city: "Bengaluru",
+    role: "broker",
+    tier: "Business Pro",
+    verified: true,
+    status: "active",
+    joinedYear: "2020",
+  },
+];
+
+export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
+  commissionPercent: 6,
+  featuredFeeInr: 299,
+  siteVisitDepositInr: 0,
+  autoApprovePrototypeAds: true,
+  maintenanceBanner: "",
+};

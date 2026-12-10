@@ -49,7 +49,7 @@ export const getAgency = createServerFn({ method: "GET" })
   });
 export const applyAgency = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .inputValidator(application)
+  .validator(application)
   .handler(async ({ context, data }) => {
     if (context.userId === "dev-user") throw new Error("Sign in with a real account to apply.");
     const sql = await getSql();
@@ -61,7 +61,7 @@ export const applyAgency = createServerFn({ method: "POST" })
   });
 export const submitDeal = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .inputValidator(deal)
+  .validator(deal)
   .handler(async ({ context, data }) => {
     const sql = await getSql();
     const rows = await sql`insert into agency_deals (id,user_id,title,direction,amount)
@@ -70,7 +70,7 @@ export const submitDeal = createServerFn({ method: "POST" })
   });
 export const reviewAgency = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .inputValidator(
+  .validator(
     z.object({ userId: z.string().min(1), status: z.enum(["approved", "rejected", "suspended"]) }),
   )
   .handler(async ({ context, data }) => {
@@ -82,7 +82,7 @@ export const reviewAgency = createServerFn({ method: "POST" })
   });
 export const reviewDeal = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .inputValidator(z.object({ id: z.uuid(), status: z.enum(["accepted", "completed", "declined"]) }))
+  .validator(z.object({ id: z.uuid(), status: z.enum(["accepted", "completed", "declined"]) }))
   .handler(async ({ context, data }) => {
     if (!isAdmin(context.userId)) throw new Error("Forbidden");
     const sql = await getSql();

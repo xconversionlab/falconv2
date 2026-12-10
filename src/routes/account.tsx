@@ -1,32 +1,47 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import {
   ArrowLeft,
-  Camera,
-  ClipboardList,
-  Heart,
+  Bell,
   BriefcaseBusiness,
-  ShoppingCart,
+  Building2,
+  CalendarClock,
+  Camera,
+  Check,
+  ChevronRight,
+  ClipboardList,
   CreditCard,
   Crown,
   Handshake,
-  MessageCircle,
-  Bell,
+  Heart,
   HelpCircle,
   Languages,
-  Settings,
   LogOut,
-  ChevronRight,
+  MessageCircle,
+  Minus,
+  Plus,
+  RotateCcw,
+  Settings,
+  Shield,
+  ShoppingCart,
+  Trash2,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Field, fieldClass } from "@/components/widgets";
-import { InstallCard } from "@/components/install-card";
-import { CITIES } from "@/lib/market/catalog";
-import { unreadTotal, useMarket } from "@/lib/market/store";
 import { AgencyPanel } from "@/components/agency-panel";
+import { FalconSignIn } from "@/components/falcon-sign-in";
+import { InstallCard } from "@/components/install-card";
+import { Avatar, Field, fieldClass, press } from "@/components/widgets";
 import { authEnabled, signOut } from "@/lib/auth/client";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { FalconSignIn } from "@/components/falcon-sign-in";
+import {
+  CITIES,
+  PREMIUM_PLANS,
+  formatInr,
+  postedAgo,
+  type Order,
+} from "@/lib/market/catalog";
+import { unreadTotal, useMarket } from "@/lib/market/store";
+import { cn } from "@/lib/utils";
 
 const sections = [
   "agency",
@@ -41,165 +56,435 @@ const sections = [
   "settings",
   "session",
 ] as const;
+
 type Section = (typeof sections)[number];
+
 export const Route = createFileRoute("/account")({
   validateSearch: (search: Record<string, unknown>): { section?: Section } => ({
     section: sections.includes(search.section as Section) ? (search.section as Section) : undefined,
   }),
   component: AccountPage,
 });
+
 const options = [
   { label: "Business packages", icon: BriefcaseBusiness, section: "packages" },
-  { label: "View cart", icon: ShoppingCart, section: "cart" },
-  { label: "Purchased packages & billing", icon: CreditCard, section: "billing" },
   { label: "Become an Elite Buyer", icon: Crown, section: "buyer" },
   { label: "Become an Elite Seller", icon: Crown, section: "seller" },
-  { label: "Become a Falcon Agency", icon: Handshake, section: "agency" },
+  { label: "View cart", icon: ShoppingCart, section: "cart" },
+  { label: "Purchased packages & billing", icon: CreditCard, section: "billing" },
+  { label: "Falcon Agency Partner", icon: Handshake, section: "agency" },
   { label: "Notifications", icon: Bell, section: "notifications" },
   { label: "Help & safety", icon: HelpCircle, section: "help" },
   { label: "Select language / भाषा चुनें", icon: Languages, section: "language" },
-  { label: "Settings", icon: Settings, section: "settings" },
-  { label: "Account & logout", icon: LogOut, section: "session" },
+  { label: "Profile settings", icon: Settings, section: "settings" },
+  { label: "Account & sign-in", icon: LogOut, section: "session" },
 ] as const;
+
 const row =
-  "flex min-h-14 items-center gap-3 border-b border-line px-4 py-3 text-sm font-bold last:border-b-0";
+  "flex min-h-13 items-center gap-3 border-b border-line px-4 py-3 text-sm font-semibold text-ink transition-colors hover:bg-paper last:border-b-0";
+
 function AccountPage() {
   const { section } = Route.useSearch();
+  const profile = useMarket((s) => s.profile);
+  const city = useMarket((s) => s.city);
   const saved = useMarket((s) => s.saved.length);
+  const savedProperties = useMarket((s) => s.savedProperties.length);
+  const visits = useMarket((s) => s.siteVisits.filter((v) => v.status === "scheduled").length);
   const threads = useMarket((s) => s.threads);
+  const cartCount = useMarket((s) => s.cart.reduce((sum, item) => sum + item.qty, 0));
+  const subscriptions = useMarket((s) => s.subscriptions.filter((sub) => sub.status === "active"));
+  const localAgency = useMarket((s) => s.localAgency);
+  const reset = useMarket((s) => s.reset);
   const unread = unreadTotal(threads);
+
+  const activeLabel = options.find((o) => o.section === section)?.label;
+
   return (
-    <div className="min-h-full pb-8">
-      <header className="flex items-center gap-3 border-b border-line bg-surface p-4">
-        <Link to={section ? "/account" : "/"} search={{}} aria-label="Back">
-          <ArrowLeft className="size-6" />
+    <div className="min-h-full pb-10">
+      {/* Mobile Header */}
+      <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-surface/95 px-4 backdrop-blur-md md:hidden">
+        <Link
+          to={section ? "/account" : "/"}
+          search={{}}
+          aria-label="Back"
+          className="grid size-10 place-items-center rounded-full hover:bg-desk"
+        >
+          <ArrowLeft className="size-5" />
         </Link>
-        <span className="text-2xl font-extrabold text-navy">Falcon</span>
-        <span className="ml-auto text-sm font-bold text-muted">{section ? "" : "Account"}</span>
+        <span className="text-lg font-extrabold tracking-tight text-navy">Falcon</span>
+        <span className="ml-auto text-xs font-semibold text-muted">
+          {activeLabel ?? "Account"}
+        </span>
       </header>
-      {section ? (
-        <main className="space-y-4 p-4">
-          {section === "agency" ? (
-            <AgencyPanel />
-          ) : (
-            <>
-              <h1 className="text-xl font-extrabold">
-                {options.find((o) => o.section === section)?.label}
-              </h1>
-              <SectionContent section={section} />
-            </>
-          )}
-        </main>
-      ) : (
-        <div className="space-y-4 p-4">
-          <div className="overflow-hidden rounded-card border border-line bg-surface">
-            <Link className={row} to="/sell" search={{ edit: "" }}>
-              <Camera className="size-5 text-navy" />
-              Start selling
-              <ChevronRight className="ml-auto size-4" />
-            </Link>
-            <Link className={row} to="/ads">
-              <ClipboardList className="size-5 text-navy" />
-              My ads
-              <ChevronRight className="ml-auto size-4" />
-            </Link>
-            <Link className={row} to="/saved">
-              <Heart className="size-5 text-navy" />
-              Wishlist<span className="ml-auto">{saved}</span>
-            </Link>
-            {options.slice(0, 6).map((o) => (
+
+      <div className="mx-auto max-w-6xl px-4 py-5 md:px-6 md:py-8">
+        {/* Profile Banner */}
+        <section className="rounded-card border border-line bg-surface p-5 card-elevated">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="flex items-center gap-3.5">
+              <Avatar name={profile.name || "Riya"} />
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-lg font-bold text-ink md:text-xl">{profile.name}</h1>
+                  {subscriptions.length > 0 ? (
+                    <span className="text-xs font-semibold text-navy">
+                      · {subscriptions[0].name}
+                    </span>
+                  ) : null}
+                  {localAgency.status === "approved" ? (
+                    <span className="text-xs font-semibold text-brand">
+                      · {localAgency.tier}
+                    </span>
+                  ) : null}
+                </div>
+                <p className="mt-0.5 text-xs text-muted">
+                  {profile.area}, {city} · Active Falcon member
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
               <Link
-                key={o.section}
-                className={row + (o.section === "agency" ? " bg-brand-soft" : "")}
-                to="/account"
-                search={{ section: o.section }}
+                to="/admin"
+                className={cn(
+                  press,
+                  "inline-flex min-h-10 items-center gap-1.5 rounded-control border border-navy/30 bg-brand-soft px-3.5 text-xs font-semibold text-navy",
+                )}
               >
-                <o.icon className="size-5 text-navy" />
-                {o.label}
-                <ChevronRight className="ml-auto size-4" />
+                <Shield className="size-4" />
+                Super Admin Console
               </Link>
-            ))}
+              <button
+                type="button"
+                onClick={() => {
+                  reset();
+                  toast.success("Prototype sample data restored");
+                }}
+                className={cn(
+                  press,
+                  "inline-flex min-h-10 items-center gap-1.5 rounded-control border border-line bg-surface px-3.5 text-xs font-semibold text-muted hover:text-ink",
+                )}
+              >
+                <RotateCcw className="size-3.5" />
+                Reset sample data
+              </button>
+            </div>
           </div>
-          <div className="overflow-hidden rounded-card border border-line bg-surface">
-            <Link className={row} to="/chats">
-              <MessageCircle className="size-5 text-navy" />
-              Chat<span className="ml-auto">{unread || ""}</span>
+
+          <div className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-4 sm:grid-cols-4">
+            <Link to="/saved" className="rounded-control bg-paper px-3 py-2.5 hover:bg-brand-soft">
+              <p className="text-xs text-muted">Saved items</p>
+              <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-ink">
+                {saved + savedProperties}
+              </p>
             </Link>
-            {options.slice(6).map((o) => (
-              <Link key={o.section} className={row} to="/account" search={{ section: o.section }}>
-                <o.icon className="size-5 text-navy" />
-                {o.label}
-                <ChevronRight className="ml-auto size-4" />
-              </Link>
-            ))}
+            <Link to="/chats" className="rounded-control bg-paper px-3 py-2.5 hover:bg-brand-soft">
+              <p className="text-xs text-muted">Unread chats</p>
+              <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-ink">
+                {unread}
+              </p>
+            </Link>
+            <Link
+              to="/real-estate"
+              className="rounded-control bg-paper px-3 py-2.5 hover:bg-brand-soft"
+            >
+              <p className="text-xs text-muted">Site visits</p>
+              <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-ink">
+                {visits}
+              </p>
+            </Link>
+            <Link
+              to="/account"
+              search={{ section: "cart" }}
+              className="rounded-control bg-paper px-3 py-2.5 hover:bg-brand-soft"
+            >
+              <p className="text-xs text-muted">Cart items</p>
+              <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-ink">
+                {cartCount}
+              </p>
+            </Link>
           </div>
-          <InstallCard />
+        </section>
+
+        {/* Desktop Split + Mobile Single-Stack */}
+        <div className="mt-6 grid gap-6 md:grid-cols-12">
+          <aside className={cn("space-y-4 md:col-span-5 lg:col-span-4", section ? "hidden md:block" : "block")}>
+            <div className="overflow-hidden rounded-card border border-line bg-surface">
+              <p className="border-b border-line bg-paper px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
+                Commerce & Real Estate
+              </p>
+              <Link className={row} to="/sell" search={{ edit: "" }}>
+                <Camera className="size-4 text-navy" />
+                Start selling
+                <ChevronRight className="ml-auto size-4 text-muted" />
+              </Link>
+              <Link className={row} to="/ads">
+                <ClipboardList className="size-4 text-navy" />
+                My ads
+                <ChevronRight className="ml-auto size-4 text-muted" />
+              </Link>
+              <Link className={row} to="/saved">
+                <Heart className="size-4 text-navy" />
+                Wishlist
+                <span className="ml-auto font-mono text-xs text-muted tabular-nums">{saved}</span>
+              </Link>
+              <Link className={row} to="/real-estate">
+                <Building2 className="size-4 text-navy" />
+                Real Estate & Brokers
+                <ChevronRight className="ml-auto size-4 text-muted" />
+              </Link>
+              <Link className={row} to="/chats">
+                <MessageCircle className="size-4 text-navy" />
+                Messages
+                <span className="ml-auto font-mono text-xs text-navy tabular-nums">
+                  {unread || ""}
+                </span>
+              </Link>
+            </div>
+
+            <div className="overflow-hidden rounded-card border border-line bg-surface">
+              <p className="border-b border-line bg-paper px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
+                Growth, Agency & Account
+              </p>
+              {options.map((o) => {
+                const active = section === o.section;
+                return (
+                  <Link
+                    key={o.section}
+                    className={cn(
+                      row,
+                      active && "bg-brand-soft text-navy",
+                      o.section === "agency" && !active && "bg-brand-soft/40",
+                    )}
+                    to="/account"
+                    search={{ section: o.section }}
+                  >
+                    <o.icon className="size-4 text-navy" />
+                    <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                    {o.section === "cart" && cartCount > 0 ? (
+                      <span className="font-mono text-xs font-bold text-navy tabular-nums">
+                        {cartCount}
+                      </span>
+                    ) : (
+                      <ChevronRight className="size-4 shrink-0 text-muted" />
+                    )}
+                  </Link>
+                );
+              })}
+              <Link className={row} to="/admin">
+                <Shield className="size-4 text-navy" />
+                Super Admin Dashboard
+                <ChevronRight className="ml-auto size-4 text-muted" />
+              </Link>
+            </div>
+
+            <InstallCard />
+          </aside>
+
+          <main className={cn("md:col-span-7 lg:col-span-8", !section ? "hidden md:block" : "block")}>
+            {!section ? (
+              <div className="space-y-6">
+                <div className="rounded-card border border-line bg-surface p-6">
+                  <h2 className="text-base font-bold text-ink">Quick Workspace Shortcuts</h2>
+                  <p className="mt-1 text-sm text-muted">
+                    Select any menu item on the left to manage your Falcon profile, Premium
+                    subscriptions, checkout cart, or Agency Partner workbench.
+                  </p>
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <Link
+                      to="/account"
+                      search={{ section: "agency" }}
+                      className="rounded-card border border-line bg-paper p-4 hover:border-navy"
+                    >
+                      <Handshake className="size-5 text-navy" />
+                      <p className="mt-2 font-bold text-ink">Falcon Agency Workbench</p>
+                      <p className="mt-0.5 text-xs text-muted">
+                        Inspect leads, compute valuations & track commissions.
+                      </p>
+                    </Link>
+                    <Link
+                      to="/premium"
+                      className="rounded-card border border-line bg-paper p-4 hover:border-navy"
+                    >
+                      <Crown className="size-5 text-navy" />
+                      <p className="mt-2 font-bold text-ink">Premium & Boosts</p>
+                      <p className="mt-0.5 text-xs text-muted">
+                        Compare Elite Buyer, Elite Seller & Developer packs.
+                      </p>
+                    </Link>
+                    <Link
+                      to="/real-estate"
+                      className="rounded-card border border-line bg-paper p-4 hover:border-navy"
+                    >
+                      <CalendarClock className="size-5 text-navy" />
+                      <p className="mt-2 font-bold text-ink">Scheduled Site Visits</p>
+                      <p className="mt-0.5 text-xs text-muted">
+                        {visits} upcoming property walkthroughs scheduled.
+                      </p>
+                    </Link>
+                    <Link
+                      to="/admin"
+                      className="rounded-card border border-line bg-paper p-4 hover:border-navy"
+                    >
+                      <Shield className="size-5 text-navy" />
+                      <p className="mt-2 font-bold text-ink">Super Admin Console</p>
+                      <p className="mt-0.5 text-xs text-muted">
+                        Approve agencies, verify RERA properties & configure fees.
+                      </p>
+                    </Link>
+                  </div>
+                </div>
+                <ProfileSettings />
+              </div>
+            ) : section === "agency" ? (
+              <AgencyPanel />
+            ) : (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xl font-bold text-ink">{activeLabel}</h2>
+                  <Link
+                    to="/account"
+                    search={{}}
+                    className="text-xs font-semibold text-navy md:hidden"
+                  >
+                    All menu options
+                  </Link>
+                </div>
+                <SectionContent section={section} />
+              </div>
+            )}
+          </main>
         </div>
-      )}
+      </div>
     </div>
   );
 }
 
 function SectionContent({ section }: { section: Exclude<Section, "agency"> }) {
   const threads = useMarket((s) => s.threads);
+  const language = useMarket((s) => s.language);
+  const setLanguage = useMarket((s) => s.setLanguage);
+  const cart = useMarket((s) => s.cart);
+  const orders = useMarket((s) => s.orders);
+  const subscriptions = useMarket((s) => s.subscriptions);
+  const addToCart = useMarket((s) => s.addToCart);
+  const updateCartQty = useMarket((s) => s.updateCartQty);
+  const removeFromCart = useMarket((s) => s.removeFromCart);
+  const checkout = useMarket((s) => s.checkout);
+  const cancelSubscription = useMarket((s) => s.cancelSubscription);
+
   const { user, isPending } = useCurrentUserState();
   const [working, setWorking] = useState(false);
+  const [payMethod, setPayMethod] = useState<Order["paymentMethod"]>("Simulated UPI");
+
   if (section === "settings") return <ProfileSettings />;
-  if (section === "help")
+
+  if (section === "help") {
     return (
-      <div className="space-y-3 rounded-card border border-line bg-surface p-4">
-        <p>Meet in a busy place and inspect the product before paying.</p>
-        <p>Never share an OTP or send an advance to an unknown seller.</p>
-        <p>Use the listing report option to flag suspicious activity.</p>
-        <p>Agency partners must never claim approval before Falcon reviews their application.</p>
+      <div className="space-y-3 rounded-card border border-line bg-surface p-5 text-sm leading-relaxed text-ink">
+        <p className="font-semibold text-navy">Marketplace & Real Estate Safety</p>
+        <p>Meet in a well-lit public spot and inspect electronics or vehicles thoroughly before paying.</p>
+        <p>Never share an OTP or pay an unverified advance before physically inspecting a product.</p>
+        <p>For Real Estate, verify the RERA registration number shown on the property page with your assigned broker.</p>
+        <p>Falcon Agency partners can only source or quote deals on behalf of Falcon after approval.</p>
       </div>
     );
-  if (section === "notifications")
+  }
+
+  if (section === "notifications") {
+    const unreadThreads = threads.filter((t) => t.unread > 0);
     return (
-      <div className="space-y-2">
-        {threads.filter((t) => t.unread > 0).length ? (
-          threads
-            .filter((t) => t.unread > 0)
-            .map((t) => (
-              <Link
-                key={t.id}
-                to="/chats/$id"
-                params={{ id: t.id }}
-                search={{ draft: "" }}
-                className={row}
-              >
-                <Bell className="size-5 text-navy" />
-                {t.unread} unread message(s)
-                <ChevronRight className="ml-auto size-4" />
-              </Link>
-            ))
+      <div className="overflow-hidden rounded-card border border-line bg-surface">
+        {unreadThreads.length ? (
+          unreadThreads.map((t) => (
+            <Link
+              key={t.id}
+              to="/chats/$id"
+              params={{ id: t.id }}
+              search={{ draft: "" }}
+              className={row}
+            >
+              <Bell className="size-4 text-navy" />
+              <span>{t.unread} unread message(s) in chat thread</span>
+              <ChevronRight className="ml-auto size-4 text-muted" />
+            </Link>
+          ))
         ) : (
-          <p className="text-muted">You're all caught up.</p>
+          <p className="p-5 text-sm text-muted">You are all caught up.</p>
         )}
       </div>
     );
-  if (section === "language")
+  }
+
+  if (section === "language") {
     return (
-      <div className="rounded-card border border-line p-4">
-        <p className="font-bold">English — current language</p>
-        <p className="mt-2 text-sm text-muted">Additional translations are not available yet.</p>
+      <div className="rounded-card border border-line bg-surface p-5">
+        <p className="text-sm font-semibold text-ink">Preferred interface language</p>
+        <p className="mt-1 text-xs text-muted">
+          Saved on this device. Secondary copy labels switch between English and हिन्दी.
+        </p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          {(
+            [
+              { id: "en", label: "English", sub: "Default workspace language" },
+              { id: "hi", label: "हिन्दी (Hindi)", sub: "Prototype locale toggle" },
+            ] as const
+          ).map((lang) => (
+            <button
+              key={lang.id}
+              type="button"
+              onClick={() => {
+                setLanguage(lang.id);
+                toast.success(`Language set to ${lang.label}`);
+              }}
+              className={cn(
+                "flex items-center justify-between rounded-control border p-4 text-left",
+                language === lang.id
+                  ? "border-navy bg-brand-soft text-navy"
+                  : "border-line bg-paper text-ink",
+              )}
+            >
+              <div>
+                <p className="text-sm font-bold">{lang.label}</p>
+                <p className="text-xs text-muted">{lang.sub}</p>
+              </div>
+              {language === lang.id ? <Check className="size-4" /> : null}
+            </button>
+          ))}
+        </div>
       </div>
     );
-  if (section === "session")
+  }
+
+  if (section === "session") {
     return (
-      <div className="space-y-3">
+      <div className="space-y-4">
         {isPending ? (
-          <p>Checking session…</p>
+          <div className="rounded-card border border-line bg-surface p-5 text-sm text-muted">
+            Checking session…
+          </div>
         ) : !authEnabled ? (
-          <p>Account sign-in is disabled on this build.</p>
+          <div className="rounded-card border border-line bg-surface p-5 text-sm text-muted">
+            Database sign-in is disabled on this environment; using local prototype session.
+          </div>
         ) : !user ? (
           <FalconSignIn />
         ) : (
-          <>
-            <p>{user.displayName ?? user.primaryEmail}</p>
+          <div className="rounded-card border border-line bg-surface p-5">
+            <p className="text-xs font-semibold text-muted">Signed in account</p>
+            <p className="mt-1 text-base font-bold text-ink">
+              {user.displayName ?? user.primaryEmail}
+            </p>
+            {user.primaryEmail ? (
+              <p className="text-xs text-muted">{user.primaryEmail}</p>
+            ) : null}
             <button
+              type="button"
               disabled={working}
-              className="rounded-control bg-navy px-4 py-3 font-bold text-white"
+              className={cn(
+                press,
+                "mt-4 rounded-control bg-navy px-5 py-2.5 text-sm font-semibold text-surface",
+              )}
               onClick={async () => {
                 setWorking(true);
                 try {
@@ -212,81 +497,304 @@ function SectionContent({ section }: { section: Exclude<Section, "agency"> }) {
                 }
               }}
             >
-              Logout
+              Sign out
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (section === "cart") {
+    const subtotal = cart.reduce((sum, i) => sum + i.unitPrice * i.qty, 0);
+    const gst = Math.round(subtotal * 0.18);
+    const total = subtotal + gst;
+    return (
+      <div className="rounded-card border border-line bg-surface p-5">
+        {cart.length === 0 ? (
+          <div className="py-6 text-center">
+            <ShoppingCart className="mx-auto size-8 text-muted" />
+            <p className="mt-2 text-sm font-bold text-ink">Your cart is empty</p>
+            <p className="mt-1 text-xs text-muted">
+              Add an Elite package, business plan, or Featured Boost to test checkout.
+            </p>
+            <Link
+              to="/premium"
+              className="mt-4 inline-flex min-h-10 items-center rounded-control bg-navy px-4 text-xs font-semibold text-surface"
+            >
+              Browse Premium Plans
+            </Link>
+          </div>
+        ) : (
+          <>
+            <ul className="divide-y divide-line">
+              {cart.map((item) => (
+                <li key={item.id} className="flex items-center justify-between gap-3 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-ink">{item.title}</p>
+                    <p className="font-mono text-xs text-muted tabular-nums">
+                      {formatInr(item.unitPrice)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      aria-label="Decrease quantity"
+                      onClick={() => updateCartQty(item.id, item.qty - 1)}
+                      className="grid size-8 place-items-center rounded-control border border-line"
+                    >
+                      <Minus className="size-3.5" />
+                    </button>
+                    <span className="w-6 text-center font-mono text-xs font-semibold tabular-nums">
+                      {item.qty}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Increase quantity"
+                      onClick={() => updateCartQty(item.id, item.qty + 1)}
+                      className="grid size-8 place-items-center rounded-control border border-line"
+                    >
+                      <Plus className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Remove item"
+                      onClick={() => removeFromCart(item.id)}
+                      className="grid size-8 place-items-center text-muted hover:text-ink"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-4 space-y-1.5 border-t border-line pt-3 text-sm">
+              <div className="flex justify-between text-muted">
+                <span>Subtotal</span>
+                <span className="font-mono tabular-nums">{formatInr(subtotal)}</span>
+              </div>
+              <div className="flex justify-between text-muted">
+                <span>GST (18%)</span>
+                <span className="font-mono tabular-nums">{formatInr(gst)}</span>
+              </div>
+              <div className="flex justify-between border-t border-line pt-2 font-bold text-ink">
+                <span>Total (Simulated)</span>
+                <span className="font-mono tabular-nums">{formatInr(total)}</span>
+              </div>
+            </div>
+            <div className="mt-4 grid grid-cols-3 gap-2">
+              {(["Simulated UPI", "Simulated Card", "Agency Credit"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setPayMethod(m)}
+                  className={cn(
+                    "min-h-10 rounded-control border text-xs font-semibold",
+                    payMethod === m
+                      ? "border-navy bg-brand-soft text-navy"
+                      : "border-line bg-paper text-muted",
+                  )}
+                >
+                  {m.replace("Simulated ", "")}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const ord = checkout(payMethod);
+                if (ord) toast.success(`Simulated order paid · ${ord.id}`);
+              }}
+              className={cn(
+                press,
+                "mt-4 h-12 w-full rounded-control bg-navy text-sm font-semibold text-surface",
+              )}
+            >
+              Simulate Checkout · {formatInr(total)}
             </button>
           </>
         )}
       </div>
     );
-  const copy = {
-    packages:
-      "Business promotion packages will help sellers increase visibility and manage multiple ads.",
-    cart: "No purchases can be added until package pricing and checkout are configured.",
-    billing: "Billing is not connected. No payments are collected in this build.",
-    buyer: "Elite Buyer is planned for priority discovery and guided purchases.",
-    seller: "Elite Seller is planned for enhanced listing visibility and seller tools.",
-  };
+  }
+
+  if (section === "billing") {
+    return (
+      <div className="space-y-4">
+        <div className="rounded-card border border-line bg-surface p-5">
+          <h3 className="text-sm font-bold text-ink">Active Subscriptions</h3>
+          <div className="mt-3 divide-y divide-line">
+            {subscriptions.map((sub) => (
+              <div key={sub.id} className="flex items-center justify-between py-2.5 text-sm">
+                <div>
+                  <p className="font-semibold text-ink">{sub.name}</p>
+                  <p className="text-xs text-muted">
+                    {formatInr(sub.price)} {sub.cadence} ·{" "}
+                    {sub.status === "active" ? `Renews ${sub.renewsOn}` : "Cancelled"}
+                  </p>
+                </div>
+                {sub.status === "active" ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      cancelSubscription(sub.id);
+                      toast("Subscription cancelled");
+                    }}
+                    className="rounded-control border border-line px-3 py-1.5 text-xs font-semibold text-muted hover:text-ink"
+                  >
+                    Cancel
+                  </button>
+                ) : (
+                  <span className="text-xs font-semibold text-muted">Cancelled</span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-card border border-line bg-surface p-5">
+          <h3 className="text-sm font-bold text-ink">Simulated GST Invoices</h3>
+          <div className="mt-3 divide-y divide-line">
+            {orders.map((ord) => (
+              <div key={ord.id} className="flex items-center justify-between gap-3 py-3 text-sm">
+                <div>
+                  <p className="font-mono text-xs font-bold text-ink">{ord.id}</p>
+                  <p className="text-xs text-muted">
+                    {ord.items.map((i) => i.title).join(", ")} · {ord.paymentMethod} ·{" "}
+                    {postedAgo(ord.createdAt)}
+                  </p>
+                </div>
+                <span className="font-mono font-bold tabular-nums text-ink">
+                  {formatInr(ord.total)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const filteredPlans =
+    section === "buyer"
+      ? PREMIUM_PLANS.filter((p) => p.id === "elite-buyer")
+      : section === "seller"
+        ? PREMIUM_PLANS.filter((p) => p.id === "elite-seller")
+        : PREMIUM_PLANS.filter((p) => p.id === "business-pro" || p.id === "developer-pack");
+
   return (
-    <div className="space-y-3 rounded-card border border-line bg-surface p-4">
-      <p>{copy[section]}</p>
-      <p className="text-sm font-bold text-muted">Not available for purchase yet.</p>
-      <Link to="/account" search={{ section: "agency" }} className="font-bold text-navy">
-        Explore the agency opportunity
-      </Link>
+    <div className="space-y-4">
+      {filteredPlans.map((plan) => (
+        <div key={plan.id} className="rounded-card border border-line bg-surface p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-ink">{plan.name}</h3>
+              <p className="mt-0.5 text-xs text-muted">{plan.audience}</p>
+            </div>
+            <p className="font-mono text-xl font-bold tabular-nums text-navy">
+              {formatInr(plan.price)}
+              <span className="block text-right font-sans text-[11px] font-normal text-muted">
+                {plan.cadence}
+              </span>
+            </p>
+          </div>
+          <ul className="mt-3 space-y-1.5 text-xs text-ink">
+            {plan.features.map((f) => (
+              <li key={f} className="flex items-center gap-2">
+                <Check className="size-3.5 text-brand" />
+                {f}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                addToCart(plan.id);
+                toast.success(`${plan.name} added to cart`);
+              }}
+              className={cn(
+                press,
+                "min-h-10 rounded-control bg-navy px-4 text-xs font-semibold text-surface",
+              )}
+            >
+              Add to cart
+            </button>
+            <Link
+              to="/premium"
+              className="inline-flex min-h-10 items-center rounded-control border border-line px-4 text-xs font-semibold text-ink"
+            >
+              Compare all plans
+            </Link>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
+
 function ProfileSettings() {
   const profile = useMarket((s) => s.profile);
   const setProfile = useMarket((s) => s.setProfile);
   return (
     <form
-      className="space-y-3"
+      className="space-y-4 rounded-card border border-line bg-surface p-5"
       onSubmit={(e) => {
         e.preventDefault();
-        toast.success("Saved on this device");
+        toast.success("Profile saved on this device");
       }}
     >
-      <Field label="Name">
-        <input
-          className={fieldClass}
-          value={profile.name}
-          onChange={(e) => setProfile({ name: e.target.value })}
-          maxLength={40}
-        />
-      </Field>
-      <Field label="Phone">
-        <input
-          className={fieldClass}
-          value={profile.phone}
-          onChange={(e) => setProfile({ phone: e.target.value })}
-          inputMode="tel"
-          maxLength={16}
-        />
-      </Field>
-      <Field label="City">
-        <select
-          className={fieldClass}
-          value={profile.city}
-          onChange={(e) => setProfile({ city: e.target.value })}
+      <h3 className="text-base font-bold text-ink">Marketplace & Contact Details</h3>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Full Name">
+          <input
+            className={fieldClass}
+            value={profile.name}
+            onChange={(e) => setProfile({ name: e.target.value })}
+            maxLength={40}
+          />
+        </Field>
+        <Field label="Phone">
+          <input
+            className={fieldClass}
+            value={profile.phone}
+            onChange={(e) => setProfile({ phone: e.target.value })}
+            inputMode="tel"
+            maxLength={16}
+          />
+        </Field>
+        <Field label="City">
+          <select
+            className={fieldClass}
+            value={profile.city}
+            onChange={(e) => setProfile({ city: e.target.value })}
+          >
+            {CITIES.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Neighbourhood / Area">
+          <input
+            className={fieldClass}
+            value={profile.area}
+            onChange={(e) => setProfile({ area: e.target.value })}
+            maxLength={40}
+          />
+        </Field>
+      </div>
+      <div className="flex items-center justify-between gap-3 pt-1">
+        <p className="text-xs text-muted">Saved locally for prototype listings and site visits.</p>
+        <button
+          type="submit"
+          className={cn(
+            press,
+            "min-h-11 rounded-control bg-navy px-5 text-sm font-semibold text-surface",
+          )}
         >
-          {CITIES.map((c) => (
-            <option key={c}>{c}</option>
-          ))}
-        </select>
-      </Field>
-      <Field label="Area">
-        <input
-          className={fieldClass}
-          value={profile.area}
-          onChange={(e) => setProfile({ area: e.target.value })}
-          maxLength={40}
-        />
-      </Field>
-      <button className="w-full rounded-control bg-navy p-3 font-bold text-white">
-        Save details
-      </button>
-      <p className="text-xs text-muted">Marketplace profile is stored on this device.</p>
+          Save details
+        </button>
+      </div>
     </form>
   );
 }

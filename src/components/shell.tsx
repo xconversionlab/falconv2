@@ -1,15 +1,25 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { CircleUser, Home, LayoutGrid, MapPin, MessageCircle, Plus, X } from "lucide-react";
+import {
+  Building2,
+  CircleUser,
+  Home,
+  MapPin,
+  MessageCircle,
+  Plus,
+  ShoppingBag,
+  X,
+} from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Toaster } from "sonner";
+import { press } from "@/components/widgets";
 import { ALL_CITY, CITIES } from "@/lib/market/catalog";
 import { unreadTotal, useMarket } from "@/lib/market/store";
 import { cn } from "@/lib/utils";
-import { press } from "@/components/widgets";
 
-function hideNav(pathname: string) {
+function hideMobileNav(pathname: string) {
   return (
     pathname.startsWith("/listing") ||
+    pathname.startsWith("/property") ||
     pathname === "/sell" ||
     pathname.startsWith("/search") ||
     /^\/chats\/.+/.test(pathname)
@@ -21,13 +31,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const scroller = useRef<HTMLDivElement>(null);
   const city = useMarket((state) => state.city);
   const threads = useMarket((state) => state.threads);
-  const listings = useMarket((state) => state.listings);
+  const cartCount = useMarket((state) => state.cart.reduce((s, i) => s + i.qty, 0));
+  const banner = useMarket((state) => state.platformSettings.maintenanceBanner);
   const locationOpen = useMarket((state) => state.locationOpen);
   const setLocationOpen = useMarket((state) => state.setLocationOpen);
   const setCity = useMarket((state) => state.setCity);
   const unread = unreadTotal(threads);
-  const live = listings.filter((listing) => listing.status === "active").length;
-  const navHidden = hideNav(pathname);
+  const navHidden = hideMobileNav(pathname);
 
   useEffect(() => {
     void useMarket.persist.rehydrate();
@@ -43,45 +53,136 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [pathname]);
 
   return (
-    <div className="flex h-dvh w-full justify-center bg-desk text-ink">
-      <aside className="hidden min-w-0 flex-col justify-center px-10 md:flex md:w-[22rem]">
-        <img src="/falcon-logo.png" alt="Falcon" className="w-56 rounded-card bg-surface" />
-        <h2 className="mt-6 text-3xl font-extrabold text-navy">Buy and sell nearby.</h2>
-        <p className="mt-2 text-base text-muted">
-          Post what you are done with, find what is close, and talk to the seller before you meet.
-        </p>
-        <ol className="mt-6 space-y-3 text-sm font-bold">
-          {["Browse what is around you", "Message before you commit", "Mark it sold when it is gone"].map((step, index) => (
-            <li key={step} className="flex items-center gap-3">
-              <span className="grid size-8 place-items-center rounded-full bg-brand text-sm font-extrabold text-navy">
-                {index + 1}
-              </span>
-              {step}
-            </li>
-          ))}
-        </ol>
-        <p className="mt-6 text-sm font-extrabold text-navy tabular-nums">{live} live ads on the board</p>
-      </aside>
-
-      <div className="relative flex h-dvh w-full min-w-0 max-w-phone flex-col bg-paper shadow-sheet md:border-x md:border-line">
-        <div ref={scroller} className={cn("min-h-0 flex-1 overflow-y-auto", navHidden ? "" : "pb-8")}>
-          {children}
+    <div className="flex min-h-dvh w-full flex-col bg-paper text-ink">
+      {banner ? (
+        <div className="border-b border-line bg-navy px-4 py-1.5 text-center text-xs font-medium text-surface">
+          {banner}
         </div>
-        {navHidden ? null : <BottomNav pathname={pathname} unread={unread} />}
-        {locationOpen ? (
-          <div className="absolute inset-0 z-40 flex flex-col bg-paper">
-            <div className="flex h-14 items-center gap-2 border-b border-line bg-paper/95 px-2 backdrop-blur-md">
+      ) : null}
+
+      {/* Desktop Top Bar: strict 3-zone contract */}
+      <header className="sticky top-0 z-30 hidden h-16 border-b border-line bg-surface/95 backdrop-blur-md md:block">
+        <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-8 px-6">
+          <Link
+            to="/"
+            className="flex shrink-0 items-center gap-2.5 text-lg font-extrabold tracking-tight text-navy whitespace-nowrap"
+          >
+            <svg
+              viewBox="0 0 32 32"
+              className="size-7 shrink-0"
+              aria-hidden="true"
+              fill="none"
+            >
+              <rect width="32" height="32" rx="8" fill="#0A3D7A" />
+              <path
+                d="M8 21L15.5 9.5L19 14.5L24 10.5L18.5 22.5H13.5L16.2 16.8L12.5 21H8Z"
+                fill="#0099B8"
+              />
+            </svg>
+            <span>Falcon</span>
+          </Link>
+
+          <nav
+            className="flex items-center gap-7 text-sm font-semibold text-muted"
+            aria-label="Primary desktop navigation"
+          >
+            <DesktopNavLink to="/" active={pathname === "/" || pathname.startsWith("/category") || pathname.startsWith("/search")}>
+              Marketplace
+            </DesktopNavLink>
+            <DesktopNavLink to="/real-estate" active={pathname.startsWith("/real-estate") || pathname.startsWith("/property")}>
+              Real Estate
+            </DesktopNavLink>
+            <DesktopNavLink to="/agency" active={pathname.startsWith("/agency")}>
+              Agency
+            </DesktopNavLink>
+            <DesktopNavLink to="/premium" active={pathname.startsWith("/premium")}>
+              Premium
+            </DesktopNavLink>
+            <DesktopNavLink to="/admin" active={pathname.startsWith("/admin")}>
+              Admin
+            </DesktopNavLink>
+          </nav>
+
+          <div className="flex shrink-0 items-center gap-3">
+            <Link
+              to="/chats"
+              aria-label="Messages"
+              className="relative grid size-10 place-items-center rounded-control text-muted transition-colors hover:bg-desk hover:text-ink"
+            >
+              <MessageCircle className="size-5" />
+              {unread > 0 ? (
+                <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-brand" />
+              ) : null}
+            </Link>
+            <Link
+              to="/account"
+              search={{ section: "cart" }}
+              aria-label="Cart"
+              className="relative grid size-10 place-items-center rounded-control text-muted transition-colors hover:bg-desk hover:text-ink"
+            >
+              <ShoppingBag className="size-5" />
+              {cartCount > 0 ? (
+                <span className="absolute -top-0.5 -right-0.5 grid min-w-4 place-items-center rounded-full bg-navy px-1 font-mono text-[10px] font-semibold text-surface">
+                  {cartCount}
+                </span>
+              ) : null}
+            </Link>
+            <Link
+              to="/account"
+              search={{}}
+              aria-label="Account"
+              className={cn(
+                "grid size-10 place-items-center rounded-control transition-colors hover:bg-desk",
+                pathname.startsWith("/account") ? "bg-brand-soft text-navy" : "text-muted hover:text-ink",
+              )}
+            >
+              <CircleUser className="size-5" />
+            </Link>
+            <Link
+              to="/sell"
+              search={{ edit: "" }}
+              className={cn(
+                press,
+                "inline-flex h-10 items-center gap-1.5 rounded-control bg-navy px-4 text-sm font-semibold text-surface whitespace-nowrap shrink-0 hover:bg-navy/90",
+              )}
+            >
+              <Plus className="size-4" />
+              Post ad
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content Canvas */}
+      <div
+        ref={scroller}
+        className={cn(
+          "mx-auto w-full flex-1",
+          navHidden ? "pb-4 md:pb-10" : "pb-24 md:pb-12",
+        )}
+      >
+        {children}
+      </div>
+
+      {/* Mobile Bottom Navigation */}
+      {navHidden ? null : <BottomNav pathname={pathname} unread={unread} />}
+
+      {/* City Selector Sheet / Modal */}
+      {locationOpen ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 backdrop-blur-xs md:items-center">
+          <div className="flex max-h-[82dvh] w-full flex-col rounded-t-card bg-surface shadow-sheet md:max-w-md md:rounded-card">
+            <div className="flex h-14 items-center justify-between border-b border-line px-4">
+              <h2 className="text-base font-bold text-ink">Select location</h2>
               <button
                 type="button"
                 aria-label="Close"
                 onClick={() => setLocationOpen(false)}
-                className={cn(press, "grid size-11 place-items-center rounded-full")}
+                className={cn(press, "grid size-11 place-items-center rounded-full hover:bg-desk")}
               >
                 <X className="size-5" />
               </button>
-              <h2 className="text-base font-extrabold">Choose a city</h2>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto p-3">
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">
               <CityButton
                 label={ALL_CITY}
                 active={city === ALL_CITY}
@@ -90,8 +191,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                   setLocationOpen(false);
                 }}
               />
-              <p className="mt-4 mb-2 px-1 text-xs font-extrabold tracking-wide text-muted uppercase">Cities</p>
-              <div className="space-y-1">
+              <p className="mt-4 mb-2 px-1 text-xs font-semibold text-muted">Major cities</p>
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                 {CITIES.map((name) => (
                   <CityButton
                     key={name}
@@ -106,56 +207,138 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
             </div>
           </div>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
+
       <Toaster position="top-center" />
     </div>
   );
 }
 
-function CityButton({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+function DesktopNavLink({
+  to,
+  active,
+  children,
+}: {
+  to: "/" | "/real-estate" | "/agency" | "/premium" | "/admin";
+  active: boolean;
+  children: string;
+}) {
+  return (
+    <Link
+      to={to}
+      className={cn(
+        "relative py-5 text-sm whitespace-nowrap shrink-0 transition-colors hover:text-ink",
+        active ? "text-navy font-bold" : "text-muted font-medium",
+      )}
+    >
+      {children}
+      {active ? (
+        <span className="absolute inset-x-0 bottom-0 h-0.5 bg-navy" aria-hidden="true" />
+      ) : null}
+    </Link>
+  );
+}
+
+function CityButton({
+  label,
+  active,
+  onClick,
+}: {
+  label: string;
+  active: boolean;
+  onClick: () => void;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
       className={cn(
         press,
-        "flex h-12 w-full items-center gap-3 rounded-control px-3.5 text-left text-base font-bold transition-colors",
-        active ? "bg-brand-soft text-navy ring-1 ring-brand/30" : "bg-surface text-ink",
+        "flex min-h-11 w-full items-center gap-2.5 rounded-control border px-3.5 text-left text-sm font-semibold transition-colors",
+        active
+          ? "border-navy bg-brand-soft text-navy"
+          : "border-line bg-surface text-ink hover:bg-paper",
       )}
     >
-      <MapPin className="size-4 shrink-0 opacity-80" />
-      {label}
+      <MapPin className="size-4 shrink-0 opacity-75" />
+      <span className="truncate">{label}</span>
     </button>
   );
 }
 
 function BottomNav({ pathname, unread }: { pathname: string; unread: number }) {
   const items = [
-    { to: "/" as const, label: "Home", icon: Home, on: pathname === "/" || pathname.startsWith("/category") },
-    { to: "/chats" as const, label: "Chats", icon: MessageCircle, on: pathname.startsWith("/chats"), badge: unread },
-    { to: "/ads" as const, label: "My Ads", icon: LayoutGrid, on: pathname.startsWith("/ads") },
-    { to: "/account" as const, label: "Account", icon: CircleUser, on: pathname.startsWith("/account") || pathname.startsWith("/saved") },
+    {
+      to: "/" as const,
+      label: "Market",
+      icon: Home,
+      on: pathname === "/" || pathname.startsWith("/category"),
+    },
+    {
+      to: "/real-estate" as const,
+      label: "Estate",
+      icon: Building2,
+      on: pathname.startsWith("/real-estate") || pathname.startsWith("/property"),
+    },
+    {
+      to: "/chats" as const,
+      label: "Chats",
+      icon: MessageCircle,
+      on: pathname.startsWith("/chats"),
+      badge: unread,
+    },
+    {
+      to: "/account" as const,
+      label: "Account",
+      icon: CircleUser,
+      on:
+        pathname.startsWith("/account") ||
+        pathname.startsWith("/saved") ||
+        pathname.startsWith("/ads") ||
+        pathname.startsWith("/agency") ||
+        pathname.startsWith("/premium") ||
+        pathname.startsWith("/admin"),
+    },
   ];
   const left = items.slice(0, 2);
   const right = items.slice(2);
   return (
-    <nav className="safe-bottom grid grid-cols-5 border-t border-line bg-surface/95 px-1 pt-1.5 backdrop-blur-md" aria-label="Primary">
+    <nav
+      className="safe-bottom fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface/95 px-1 pt-1.5 backdrop-blur-md md:hidden"
+      aria-label="Primary mobile navigation"
+    >
       {left.map((item) => (
-        <NavTab key={item.to} to={item.to} label={item.label} icon={item.icon} on={item.on} badge={"badge" in item ? item.badge : 0} />
+        <NavTab
+          key={item.to}
+          to={item.to}
+          label={item.label}
+          icon={item.icon}
+          on={item.on}
+        />
       ))}
       <Link
         to="/sell"
         search={{ edit: "" }}
-        className={cn(press, "flex flex-col items-center gap-0.5 pb-1 text-xs font-extrabold text-muted")}
+        className={cn(
+          press,
+          "flex flex-col items-center gap-0.5 pb-1 text-[11px] font-semibold text-muted",
+        )}
       >
-        <span className="-mt-5 grid size-14 place-items-center rounded-full bg-brand text-navy shadow-[0_8px_24px_rgb(0_184_208_/_0.35)] ring-4 ring-surface">
-          <Plus className="size-7" strokeWidth={2.5} />
+        <span className="-mt-4 grid size-12 place-items-center rounded-full bg-navy text-surface shadow-fab ring-4 ring-surface">
+          <Plus className="size-6" strokeWidth={2.25} />
         </span>
         Sell
       </Link>
       {right.map((item) => (
-        <NavTab key={item.to} to={item.to} label={item.label} icon={item.icon} on={item.on} />
+        <NavTab
+          key={item.to}
+          to={item.to}
+          label={item.label}
+          icon={item.icon}
+          on={item.on}
+          badge={"badge" in item ? item.badge : 0}
+        />
       ))}
     </nav>
   );
@@ -168,7 +351,7 @@ function NavTab({
   on,
   badge = 0,
 }: {
-  to: "/" | "/chats" | "/ads" | "/account";
+  to: "/" | "/real-estate" | "/chats" | "/account";
   label: string;
   icon: typeof Home;
   on: boolean;
@@ -177,13 +360,18 @@ function NavTab({
   return (
     <Link
       to={to}
+      search={to === "/account" ? {} : undefined}
       aria-current={on ? "page" : undefined}
-      className={cn(press, "flex flex-col items-center gap-0.5 pb-1 text-[11px] font-extrabold tracking-wide", on ? "text-navy" : "text-muted")}
+      className={cn(
+        press,
+        "flex min-h-11 flex-col items-center justify-center gap-0.5 pb-0.5 text-[11px] font-semibold whitespace-nowrap",
+        on ? "text-navy" : "text-muted",
+      )}
     >
-      <span className="relative grid size-8 place-items-center">
+      <span className="relative grid size-7 place-items-center">
         <Icon className="size-5" strokeWidth={on ? 2.25 : 1.75} />
         {badge > 0 ? (
-          <span className="absolute -top-1 -right-1 grid min-w-4 place-items-center rounded-full bg-navy px-1 text-xs font-extrabold text-surface">
+          <span className="absolute -top-1 -right-1 grid min-w-4 place-items-center rounded-full bg-navy px-1 font-mono text-[10px] font-semibold text-surface">
             {badge}
           </span>
         ) : null}
