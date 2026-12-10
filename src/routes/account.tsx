@@ -104,7 +104,7 @@ function AccountPage() {
   const visits = useMarket((s) => s.siteVisits.filter((v) => v.status === "scheduled").length);
   const threads = useMarket((s) => s.threads);
   const cart = useMarket((s) => s.cart);
-  const subscriptions = useMarket((s) => s.subscriptions.filter((sub) => sub.status === "active"));
+  const subscriptions = useMarket((s) => s.subscriptions).filter((sub) => sub.status === "active");
   const cartCount = cart.length ? cart.reduce((sum, item) => sum + item.qty, 0) : viewer.cartCount;
   const unread = unreadTotal(threads, viewer.unreadCount);
 
