@@ -6,8 +6,8 @@ import {
   Flag,
   Handshake,
   LayoutDashboard,
+  Lock,
   Package,
-  RotateCcw,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -15,16 +15,24 @@ import {
   Wallet,
   XCircle,
 } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { FalconSignIn } from "@/components/falcon-sign-in";
 import { ScreenHeader, fieldClass, press } from "@/components/widgets";
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import {
-  DEFAULT_PLATFORM_SETTINGS,
-  formatInr,
-  formatPropertyPrice,
-  postedAgo,
-  type AdminUserRecord,
-} from "@/lib/market/catalog";
+  adminModerateListingServer,
+  adminModeratePropertyServer,
+  adminReviewAgencyServer,
+  adminReviewDealServer,
+  adminReviewPayoutServer,
+  adminUpdateAgencyRateServer,
+  adminUpdatePlatformSettingsServer,
+  adminUpdateUserServer,
+  getAdminDashboardServer,
+} from "@/lib/market/admin-api";
+import { formatCompactInr, formatInr, postedAgo } from "@/lib/market/catalog";
+import { cancelSubscriptionServer } from "@/lib/market/premium-api";
 import { useMarket } from "@/lib/market/store";
 import { cn } from "@/lib/utils";
 
@@ -45,59 +53,109 @@ const ADMIN_TABS = [
 ] as const;
 
 type AdminTab = (typeof ADMIN_TABS)[number]["id"];
+type AdminData = Awaited<ReturnType<typeof getAdminDashboardServer>>;
 
 function AdminPage() {
+  const { user, isPending } = useCurrentUserState();
   const [tab, setTab] = useState<AdminTab>("overview");
   const [search, setSearch] = useState("");
+  const [data, setData] = useState<AdminData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const listings = useMarket((s) => s.listings);
-  const properties = useMarket((s) => s.properties);
-  const siteVisits = useMarket((s) => s.siteVisits);
-  const localAgency = useMarket((s) => s.localAgency);
-  const agencyDeals = useMarket((s) => s.agencyDeals);
-  const payoutRequests = useMarket((s) => s.payoutRequests);
-  const orders = useMarket((s) => s.orders);
-  const subscriptions = useMarket((s) => s.subscriptions);
-  const adminUsers = useMarket((s) => s.adminUsers);
-  const platformSettings = useMarket((s) => s.platformSettings);
+  const [bannerDraft, setBannerDraft] = useState("");
+  const [commissionDraft, setCommissionDraft] = useState("6");
+  const [featuredFeeDraft, setFeaturedFeeDraft] = useState("299");
+  const [visitDepositDraft, setVisitDepositDraft] = useState("0");
 
-  const setLocalAgencyStatus = useMarket((s) => s.setLocalAgencyStatus);
-  const setLocalAgencyRate = useMarket((s) => s.setLocalAgencyRate);
-  const reviewLocalDeal = useMarket((s) => s.reviewLocalDeal);
-  const reviewPayout = useMarket((s) => s.reviewPayout);
-  const togglePropertyVerified = useMarket((s) => s.togglePropertyVerified);
-  const togglePropertyFeatured = useMarket((s) => s.togglePropertyFeatured);
-  const setPropertyStatus = useMarket((s) => s.setPropertyStatus);
-  const toggleListingVerified = useMarket((s) => s.toggleListingVerified);
-  const toggleListingFeatured = useMarket((s) => s.toggleListingFeatured);
-  const toggleListingFlag = useMarket((s) => s.toggleListingFlag);
-  const removeListing = useMarket((s) => s.removeListing);
-  const updateUserStatus = useMarket((s) => s.updateUserStatus);
-  const updateUserTier = useMarket((s) => s.updateUserTier);
-  const toggleUserVerified = useMarket((s) => s.toggleUserVerified);
-  const cancelSubscription = useMarket((s) => s.cancelSubscription);
-  const updatePlatformSettings = useMarket((s) => s.updatePlatformSettings);
+  const load = useCallback(async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const res = await getAdminDashboardServer();
+      setData(res);
+      setBannerDraft(res.settings.maintenanceBanner);
+      setCommissionDraft(String(res.settings.commissionPercent));
+      setFeaturedFeeDraft(String(res.settings.featuredFeeInr));
+      setVisitDepositDraft(String(res.settings.siteVisitDepositInr));
+    } catch (err) {
+      setData(null);
+      setErrorMsg(err instanceof Error ? err.message : "Forbidden");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  const [bannerDraft, setBannerDraft] = useState(platformSettings.maintenanceBanner);
-  const [commissionDraft, setCommissionDraft] = useState(
-    String(platformSettings.commissionPercent),
-  );
-  const [featuredFeeDraft, setFeaturedFeeDraft] = useState(String(platformSettings.featuredFeeInr));
-  const [visitDepositDraft, setVisitDepositDraft] = useState(
-    String(platformSettings.siteVisitDepositInr),
-  );
+  useEffect(() => {
+    if (!isPending) void load();
+  }, [isPending, load, user?.id]);
+
+  const runAction = async (fn: () => Promise<unknown>, okMsg: string) => {
+    setBusy(true);
+    try {
+      await fn();
+      await load();
+      await useMarket.getState().hydratePlatform();
+      toast.success(okMsg);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Operation failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (isPending || loading) {
+    return (
+      <div className="mx-auto max-w-4xl px-4 py-12">
+        <p className="text-sm font-semibold text-muted">Verifying administrator permissions…</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-12">
+        <div className="mb-4 flex items-center gap-2 text-navy">
+          <Lock className="size-5" />
+          <h1 className="text-lg font-bold">Super Admin Sign In Required</h1>
+        </div>
+        <FalconSignIn />
+      </div>
+    );
+  }
+
+  if (!data || errorMsg) {
+    return (
+      <div className="mx-auto max-w-lg px-4 py-12">
+        <div className="rounded-card border border-line bg-surface p-6 text-center">
+          <Lock className="mx-auto size-8 text-navy" />
+          <h1 className="mt-3 text-lg font-bold text-ink">Access Denied</h1>
+          <p className="mt-1 text-sm text-muted">
+            Super Admin permissions are required to access Falcon governance tools.
+          </p>
+          <Link
+            to="/"
+            className="mt-5 inline-flex h-10 items-center rounded-control bg-navy px-4 text-xs font-semibold text-surface"
+          >
+            Return to Marketplace
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   const pendingApprovalsCount =
-    (localAgency.status === "pending" ? 1 : 0) +
-    agencyDeals.filter((d) => d.status === "submitted").length +
-    properties.filter((p) => !p.verified).length +
-    listings.filter((l) => l.flagged).length +
-    payoutRequests.filter((p) => p.status === "pending").length;
+    data.agencies.filter((a) => a.status === "pending").length +
+    data.deals.filter((d) => d.status === "submitted").length +
+    data.properties.filter((p) => !p.verified).length +
+    data.listings.filter((l) => l.flagged).length +
+    data.payouts.filter((p) => p.status === "pending").length;
 
-  const grossOrderVolume = orders.reduce((s, o) => s + o.total, 0);
-  const commissionPool = agencyDeals
+  const grossOrderVolume = data.orders.reduce((s, o) => s + o.total, 0);
+  const commissionPool = data.deals
     .filter((d) => d.status === "completed")
-    .reduce((s, d) => s + d.commissionAmount, 0);
+    .reduce((s, d) => s + d.commission_amount, 0);
 
   return (
     <div className="min-h-full pb-12">
@@ -115,12 +173,12 @@ function AdminPage() {
               Super Admin Dashboard
             </h1>
             <p className="mt-1 text-sm text-muted">
-              Central governance across Marketplace listings, Real Estate RERA verification, Falcon
-              Agency commissions, and Premium billing.
+              Verified platform governance across Marketplace listings, Real Estate verification,
+              Falcon Agency commissions, and billing.
             </p>
           </div>
           <div className="rounded-control border border-line bg-surface px-3.5 py-2 text-xs font-medium text-muted">
-            Interactive Prototype Console · Changes update live across all tabs
+            Signed in as verified Admin ({user.primaryEmail ?? data.currentAdminId})
           </div>
         </div>
 
@@ -153,30 +211,29 @@ function AdminPage() {
           })}
         </div>
 
-        {/* Tab Views */}
         <div className="mt-6">
           {tab === "overview" ? (
             <div className="space-y-6">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <MetricCard
                   label="Active Marketplace Ads"
-                  value={String(listings.filter((l) => l.status === "active").length)}
-                  sub={`${listings.filter((l) => l.verifiedByAgency).length} agency verified`}
+                  value={String(data.listings.filter((l) => l.status === "active").length)}
+                  sub={`${data.listings.filter((l) => l.verified_by_agency).length} agency verified`}
                 />
                 <MetricCard
                   label="Real Estate Inventory"
-                  value={String(properties.length)}
-                  sub={`${siteVisits.length} scheduled site visits`}
+                  value={String(data.properties.length)}
+                  sub={`${data.scheduledVisitCount} scheduled site visits`}
                 />
                 <MetricCard
                   label="Simulated Order Volume"
                   value={formatInr(grossOrderVolume)}
-                  sub={`${subscriptions.filter((s) => s.status === "active").length} active subscriptions`}
+                  sub={`${data.subscriptions.filter((s) => s.status === "active").length} active subscriptions`}
                 />
                 <MetricCard
                   label="Pending Queue Items"
                   value={String(pendingApprovalsCount)}
-                  sub={`Settled agency commission ${formatInr(commissionPool)}`}
+                  sub={`Settled commission ${formatInr(commissionPool)}`}
                 />
               </div>
 
@@ -193,73 +250,63 @@ function AdminPage() {
                     </button>
                   </div>
                   <div className="mt-3 divide-y divide-line text-sm">
-                    {localAgency.status === "pending" ? (
-                      <div className="flex items-center justify-between py-2.5">
-                        <div>
-                          <p className="font-semibold text-ink">
-                            Partner Application · {localAgency.name}
-                          </p>
-                          <p className="text-xs text-muted">{localAgency.city}</p>
+                    {data.agencies
+                      .filter((a) => a.status === "pending")
+                      .map((a) => (
+                        <div key={a.user_id} className="flex items-center justify-between py-2.5">
+                          <div>
+                            <p className="font-semibold text-ink">Partner · {a.name}</p>
+                            <p className="text-xs text-muted">{a.city}</p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void runAction(
+                                () =>
+                                  adminReviewAgencyServer({
+                                    data: { targetUserId: a.user_id, status: "approved" },
+                                  }),
+                                "Partner approved",
+                              )
+                            }
+                            className="rounded-control bg-navy px-3 py-1.5 text-xs font-semibold text-surface"
+                          >
+                            Approve
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setLocalAgencyStatus("approved");
-                            toast.success("Partner approved");
-                          }}
-                          className="rounded-control bg-navy px-3 py-1.5 text-xs font-semibold text-surface"
-                        >
-                          Approve
-                        </button>
-                      </div>
-                    ) : null}
-                    {properties
+                      ))}
+                    {data.properties
                       .filter((p) => !p.verified)
                       .map((p) => (
                         <div key={p.id} className="flex items-center justify-between py-2.5">
                           <div>
-                            <p className="font-semibold text-ink">Verify RERA · {p.title}</p>
+                            <p className="font-semibold text-ink">Verify Property · {p.title}</p>
                             <p className="text-xs text-muted">
-                              {p.reraId} · {p.city}
+                              {p.rera_id || "No RERA provided"} · {p.city}
                             </p>
                           </div>
                           <button
                             type="button"
-                            onClick={() => {
-                              togglePropertyVerified(p.id);
-                              toast.success("Property RERA verified");
-                            }}
+                            disabled={busy}
+                            onClick={() =>
+                              void runAction(
+                                () =>
+                                  adminModeratePropertyServer({
+                                    data: { id: p.id, verified: true },
+                                  }),
+                                "Property verified",
+                              )
+                            }
                             className="rounded-control bg-navy px-3 py-1.5 text-xs font-semibold text-surface"
                           >
                             Verify
                           </button>
                         </div>
                       ))}
-                    {agencyDeals
-                      .filter((d) => d.status === "submitted")
-                      .map((d) => (
-                        <div key={d.id} className="flex items-center justify-between py-2.5">
-                          <div>
-                            <p className="font-semibold text-ink">{d.title}</p>
-                            <p className="text-xs text-muted">
-                              {d.partnerName} · {formatInr(d.amount)}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              reviewLocalDeal(d.id, "accepted");
-                              toast.success("Deal accepted");
-                            }}
-                            className="rounded-control bg-navy px-3 py-1.5 text-xs font-semibold text-surface"
-                          >
-                            Accept
-                          </button>
-                        </div>
-                      ))}
                     {pendingApprovalsCount === 0 ? (
                       <p className="py-4 text-xs text-muted">
-                        All partner applications, deals, and RERA listings are clear.
+                        All partner applications, deals, payouts, and listings are clear.
                       </p>
                     ) : null}
                   </div>
@@ -268,19 +315,23 @@ function AdminPage() {
                 <div className="rounded-card border border-line bg-surface p-5">
                   <h2 className="text-base font-bold text-ink">Latest Simulated Transactions</h2>
                   <div className="mt-3 divide-y divide-line text-sm">
-                    {orders.slice(0, 5).map((o) => (
-                      <div key={o.id} className="flex items-center justify-between py-2.5">
-                        <div>
-                          <p className="font-mono text-xs font-bold text-ink">{o.id}</p>
-                          <p className="text-xs text-muted">
-                            {o.items.map((i) => i.title).join(", ")} · {o.paymentMethod}
-                          </p>
+                    {data.orders.length === 0 ? (
+                      <p className="py-4 text-xs text-muted">No orders yet.</p>
+                    ) : (
+                      data.orders.slice(0, 5).map((o) => (
+                        <div key={o.id} className="flex items-center justify-between py-2.5">
+                          <div>
+                            <p className="font-mono text-xs font-bold text-ink">{o.id}</p>
+                            <p className="text-xs text-muted">
+                              {o.items.map((i) => i.title).join(", ")} · {o.payment_method}
+                            </p>
+                          </div>
+                          <span className="font-mono font-semibold tabular-nums text-ink">
+                            {formatInr(o.total)}
+                          </span>
                         </div>
-                        <span className="font-mono font-semibold tabular-nums text-ink">
-                          {formatInr(o.total)}
-                        </span>
-                      </div>
-                    ))}
+                      ))
+                    )}
                   </div>
                 </div>
               </div>
@@ -294,40 +345,79 @@ function AdminPage() {
                   Agency Partner & Deal Approvals
                 </h2>
                 <div className="mt-3 divide-y divide-line text-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-                    <div>
-                      <p className="font-semibold text-ink">
-                        {localAgency.name || "Unnamed Partner"} · {localAgency.city}
-                      </p>
-                      <p className="text-xs text-muted">
-                        Status: {localAgency.status} · Commission {localAgency.commissionRate}%
-                      </p>
+                  {data.agencies.map((a) => (
+                    <div
+                      key={a.user_id}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3"
+                    >
+                      <div>
+                        <p className="font-semibold text-ink">
+                          {a.name} · {a.city}
+                        </p>
+                        <p className="text-xs text-muted">
+                          Status: {a.status} · Commission {a.commission_rate}% · {a.tier}
+                        </p>
+                      </div>
+                      <div className="flex gap-2">
+                        {a.status !== "approved" && a.user_id !== data.currentAdminId ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void runAction(
+                                () =>
+                                  adminReviewAgencyServer({
+                                    data: { targetUserId: a.user_id, status: "approved" },
+                                  }),
+                                "Partner approved",
+                              )
+                            }
+                            className="rounded-control bg-navy px-3 py-1.5 text-xs font-semibold text-surface"
+                          >
+                            Approve
+                          </button>
+                        ) : null}
+                        {a.status === "approved" && a.user_id !== data.currentAdminId ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void runAction(
+                                () =>
+                                  adminReviewAgencyServer({
+                                    data: { targetUserId: a.user_id, status: "suspended" },
+                                  }),
+                                "Partner suspended",
+                              )
+                            }
+                            className="rounded-control border border-line px-3 py-1.5 text-xs font-semibold text-muted"
+                          >
+                            Suspend
+                          </button>
+                        ) : null}
+                        {a.status === "pending" && a.user_id !== data.currentAdminId ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void runAction(
+                                () =>
+                                  adminReviewAgencyServer({
+                                    data: { targetUserId: a.user_id, status: "rejected" },
+                                  }),
+                                "Application rejected",
+                              )
+                            }
+                            className="rounded-control border border-line px-3 py-1.5 text-xs font-semibold text-muted"
+                          >
+                            Reject
+                          </button>
+                        ) : null}
+                      </div>
                     </div>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setLocalAgencyStatus("approved");
-                          toast.success("Agency approved");
-                        }}
-                        className="rounded-control bg-navy px-3 py-1.5 text-xs font-semibold text-surface"
-                      >
-                        Approve
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setLocalAgencyStatus("suspended");
-                          toast("Agency suspended");
-                        }}
-                        className="rounded-control border border-line px-3 py-1.5 text-xs font-semibold text-muted"
-                      >
-                        Suspend
-                      </button>
-                    </div>
-                  </div>
+                  ))}
 
-                  {agencyDeals.map((d) => (
+                  {data.deals.map((d) => (
                     <div
                       key={d.id}
                       className="flex flex-wrap items-center justify-between gap-3 py-3"
@@ -337,42 +427,62 @@ function AdminPage() {
                           [{d.direction.toUpperCase()}] {d.title}
                         </p>
                         <p className="text-xs text-muted">
-                          {d.partnerName} · {formatInr(d.amount)} · Commission{" "}
-                          {formatInr(d.commissionAmount)} · Status: {d.status}
+                          {d.partner_name} · {formatInr(d.amount)} · Comm ({d.commission_rate}%){" "}
+                          {formatInr(d.commission_amount)} · Status: {d.status}
                         </p>
                       </div>
                       <div className="flex gap-2">
-                        {d.status === "submitted" ? (
+                        {d.status === "submitted" && d.user_id !== data.currentAdminId ? (
                           <button
                             type="button"
-                            onClick={() => {
-                              reviewLocalDeal(d.id, "accepted");
-                              toast.success("Deal accepted");
-                            }}
+                            disabled={busy}
+                            onClick={() =>
+                              void runAction(
+                                () =>
+                                  adminReviewDealServer({
+                                    data: { id: d.id, status: "accepted" },
+                                  }),
+                                "Deal accepted",
+                              )
+                            }
                             className="rounded-control bg-navy px-3 py-1.5 text-xs font-semibold text-surface"
                           >
                             Accept
                           </button>
                         ) : null}
-                        {d.status === "accepted" ? (
+                        {d.status === "accepted" && d.user_id !== data.currentAdminId ? (
                           <button
                             type="button"
-                            onClick={() => {
-                              reviewLocalDeal(d.id, "completed");
-                              toast.success("Deal completed & commission unlocked");
-                            }}
+                            disabled={busy}
+                            onClick={() =>
+                              void runAction(
+                                () =>
+                                  adminReviewDealServer({
+                                    data: { id: d.id, status: "completed" },
+                                  }),
+                                "Deal completed & commission unlocked",
+                              )
+                            }
                             className="rounded-control bg-brand px-3 py-1.5 text-xs font-semibold text-surface"
                           >
                             Mark Completed
                           </button>
                         ) : null}
-                        {d.status !== "declined" && d.status !== "completed" ? (
+                        {d.status !== "declined" &&
+                        d.status !== "completed" &&
+                        d.user_id !== data.currentAdminId ? (
                           <button
                             type="button"
-                            onClick={() => {
-                              reviewLocalDeal(d.id, "declined");
-                              toast("Deal declined");
-                            }}
+                            disabled={busy}
+                            onClick={() =>
+                              void runAction(
+                                () =>
+                                  adminReviewDealServer({
+                                    data: { id: d.id, status: "declined" },
+                                  }),
+                                "Deal declined",
+                              )
+                            }
                             className="rounded-control border border-line px-3 py-1.5 text-xs font-semibold text-muted"
                           >
                             Decline
@@ -389,59 +499,77 @@ function AdminPage() {
                   Property Verification & Payout Queue
                 </h2>
                 <div className="mt-3 divide-y divide-line text-sm">
-                  {properties
+                  {data.properties
                     .filter((p) => !p.verified)
                     .map((p) => (
                       <div key={p.id} className="flex items-center justify-between gap-3 py-3">
                         <div>
                           <p className="font-semibold text-ink">{p.title}</p>
                           <p className="text-xs text-muted">
-                            RERA {p.reraId} · {p.locality}, {p.city}
+                            {p.rera_id || "No RERA"} · {p.locality}, {p.city}
                           </p>
                         </div>
                         <button
                           type="button"
-                          onClick={() => {
-                            togglePropertyVerified(p.id);
-                            toast.success("Property verified");
-                          }}
+                          disabled={busy}
+                          onClick={() =>
+                            void runAction(
+                              () =>
+                                adminModeratePropertyServer({
+                                  data: { id: p.id, verified: true },
+                                }),
+                              "Property verified",
+                            )
+                          }
                           className="rounded-control bg-navy px-3 py-1.5 text-xs font-semibold text-surface"
                         >
-                          Verify RERA
+                          Verify Property
                         </button>
                       </div>
                     ))}
-                  {payoutRequests.map((pay) => (
+                  {data.payouts.map((pay) => (
                     <div
                       key={pay.id}
                       className="flex flex-wrap items-center justify-between gap-3 py-3"
                     >
                       <div>
                         <p className="font-semibold text-ink">
-                          Payout · {pay.partnerName} · {formatInr(pay.amount)}
+                          Payout · {pay.partner_name} · {formatInr(pay.amount)}
                         </p>
                         <p className="text-xs text-muted">
-                          {pay.upiOrBank} · Status: {pay.status}
+                          {pay.upi_or_bank} · Status: {pay.status}
                         </p>
                       </div>
-                      {pay.status === "pending" ? (
+                      {pay.status === "pending" && pay.partner_user_id !== data.currentAdminId ? (
                         <div className="flex gap-2">
                           <button
                             type="button"
-                            onClick={() => {
-                              reviewPayout(pay.id, "simulated-paid");
-                              toast.success("Simulated payout marked paid");
-                            }}
+                            disabled={busy}
+                            onClick={() =>
+                              void runAction(
+                                () =>
+                                  adminReviewPayoutServer({
+                                    data: { id: pay.id, status: "simulated-paid" },
+                                  }),
+                                "Simulated payout marked paid",
+                              )
+                            }
                             className="rounded-control bg-navy px-3 py-1.5 text-xs font-semibold text-surface"
                           >
                             Approve Payout
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              reviewPayout(pay.id, "rejected");
-                              toast("Payout rejected");
-                            }}
+                            disabled={busy}
+                            onClick={() =>
+                              void runAction(
+                                () =>
+                                  adminReviewPayoutServer({
+                                    data: { id: pay.id, status: "rejected" },
+                                  }),
+                                "Payout rejected",
+                              )
+                            }
                             className="rounded-control border border-line px-3 py-1.5 text-xs font-semibold text-muted"
                           >
                             Reject
@@ -471,26 +599,71 @@ function AdminPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
-                    {adminUsers.map((u) => (
-                      <tr key={u.id}>
+                    {data.users.map((u) => (
+                      <tr key={u.user_id}>
                         <td className="py-3 pr-3">
-                          <p className="font-semibold text-ink">{u.name}</p>
-                          <p className="text-[11px] text-muted">{u.email}</p>
+                          <p className="font-semibold text-ink">{u.display_name}</p>
+                          <p className="text-[11px] text-muted">{u.email || u.user_id}</p>
                         </td>
                         <td className="py-3 pr-3 text-ink">{u.city}</td>
-                        <td className="py-3 pr-3 capitalize text-muted">{u.role}</td>
                         <td className="py-3 pr-3">
                           <select
-                            aria-label={`Tier for ${u.name}`}
+                            aria-label={`Role for ${u.display_name}`}
+                            value={u.role}
+                            disabled={busy || u.user_id === data.currentAdminId}
+                            onChange={(e) =>
+                              void runAction(
+                                () =>
+                                  adminUpdateUserServer({
+                                    data: {
+                                      targetUserId: u.user_id,
+                                      role: e.target.value as typeof u.role,
+                                    },
+                                  }),
+                                "User role updated",
+                              )
+                            }
+                            className="rounded-control border border-line bg-paper px-2 py-1 text-xs font-semibold text-ink disabled:opacity-60"
+                          >
+                            {(["customer", "agency_partner", "broker", "admin"] as const).map(
+                              (role) => (
+                                <option key={role}>{role}</option>
+                              ),
+                            )}
+                          </select>
+                        </td>
+                        <td className="py-3 pr-3">
+                          <select
+                            aria-label={`Tier for ${u.display_name}`}
                             value={u.tier}
-                            onChange={(e) => {
-                              updateUserTier(u.id, e.target.value as AdminUserRecord["tier"]);
-                              toast.success("Tier updated");
-                            }}
+                            disabled={busy}
+                            onChange={(e) =>
+                              void runAction(
+                                () =>
+                                  adminUpdateUserServer({
+                                    data: {
+                                      targetUserId: u.user_id,
+                                      tier: e.target.value as
+                                        | "Standard"
+                                        | "Elite Buyer"
+                                        | "Elite Seller"
+                                        | "Business Pro"
+                                        | "Developer Pack",
+                                    },
+                                  }),
+                                "Tier updated",
+                              )
+                            }
                             className="rounded-control border border-line bg-paper px-2 py-1 text-xs font-semibold text-ink"
                           >
                             {(
-                              ["Standard", "Elite Buyer", "Elite Seller", "Business Pro"] as const
+                              [
+                                "Standard",
+                                "Elite Buyer",
+                                "Elite Seller",
+                                "Business Pro",
+                                "Developer Pack",
+                              ] as const
                             ).map((tier) => (
                               <option key={tier}>{tier}</option>
                             ))}
@@ -511,23 +684,41 @@ function AdminPage() {
                           <div className="inline-flex gap-2">
                             <button
                               type="button"
-                              onClick={() => toggleUserVerified(u.id)}
+                              disabled={busy}
+                              onClick={() =>
+                                void runAction(
+                                  () =>
+                                    adminUpdateUserServer({
+                                      data: { targetUserId: u.user_id, verified: !u.verified },
+                                    }),
+                                  u.verified ? "Verification removed" : "User verified",
+                                )
+                              }
                               className="rounded-control border border-line px-2.5 py-1 font-semibold text-ink hover:bg-paper"
                             >
                               {u.verified ? "Unverify" : "Verify"}
                             </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateUserStatus(
-                                  u.id,
-                                  u.status === "active" ? "suspended" : "active",
-                                )
-                              }
-                              className="rounded-control border border-line px-2.5 py-1 font-semibold text-muted hover:text-ink"
-                            >
-                              {u.status === "active" ? "Suspend" : "Restore"}
-                            </button>
+                            {u.user_id !== data.currentAdminId ? (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  void runAction(
+                                    () =>
+                                      adminUpdateUserServer({
+                                        data: {
+                                          targetUserId: u.user_id,
+                                          status: u.status === "active" ? "suspended" : "active",
+                                        },
+                                      }),
+                                    "Account status updated",
+                                  )
+                                }
+                                className="rounded-control border border-line px-2.5 py-1 font-semibold text-muted hover:text-ink"
+                              >
+                                {u.status === "active" ? "Suspend" : "Restore"}
+                              </button>
+                            ) : null}
                           </div>
                         </td>
                       </tr>
@@ -540,54 +731,91 @@ function AdminPage() {
 
           {tab === "agencies" ? (
             <div className="space-y-4">
-              <div className="rounded-card border border-line bg-surface p-5">
-                <h2 className="text-base font-bold text-ink">Primary Partner Configuration</h2>
-                <div className="mt-4 grid gap-4 md:grid-cols-3">
-                  <div>
-                    <p className="text-xs text-muted">Partner</p>
-                    <p className="mt-0.5 text-sm font-bold text-ink">
-                      {localAgency.name} · {localAgency.city}
-                    </p>
-                    <p className="text-xs text-muted">{localAgency.tier}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted">Status</p>
-                    <div className="mt-1 flex flex-wrap gap-1.5">
-                      {(["pending", "approved", "suspended", "rejected"] as const).map((st) => (
-                        <button
-                          key={st}
-                          type="button"
-                          onClick={() => {
-                            setLocalAgencyStatus(st);
-                            toast.success(`Partner status set to ${st}`);
-                          }}
-                          className={cn(
-                            "rounded-control border px-2.5 py-1 text-xs font-semibold capitalize",
-                            localAgency.status === st
-                              ? "border-navy bg-navy text-surface"
-                              : "border-line bg-paper text-muted",
-                          )}
-                        >
-                          {st}
-                        </button>
-                      ))}
+              {data.agencies.length === 0 ? (
+                <div className="rounded-card border border-line bg-surface p-5 text-sm text-muted">
+                  No agency partner applications yet.
+                </div>
+              ) : (
+                data.agencies.map((a) => (
+                  <div key={a.user_id} className="rounded-card border border-line bg-surface p-5">
+                    <div className="grid gap-4 md:grid-cols-3">
+                      <div>
+                        <p className="text-xs text-muted">Partner</p>
+                        <p className="mt-0.5 text-sm font-bold text-ink">
+                          {a.name} · {a.city}
+                        </p>
+                        <p className="text-xs text-muted">
+                          {a.tier} · Status: <strong className="capitalize">{a.status}</strong>
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {a.user_id !== data.currentAdminId ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                void runAction(
+                                  () =>
+                                    adminReviewAgencyServer({
+                                      data: { targetUserId: a.user_id, status: "approved" },
+                                    }),
+                                  "Approved",
+                                )
+                              }
+                              className="rounded-control border border-line bg-paper px-2.5 py-1 text-xs font-semibold hover:border-navy"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                void runAction(
+                                  () =>
+                                    adminReviewAgencyServer({
+                                      data: { targetUserId: a.user_id, status: "suspended" },
+                                    }),
+                                  "Suspended",
+                                )
+                              }
+                              className="rounded-control border border-line bg-paper px-2.5 py-1 text-xs font-semibold text-muted"
+                            >
+                              Suspend
+                            </button>
+                          </>
+                        ) : (
+                          <span className="text-xs text-muted">Self-approval disabled</span>
+                        )}
+                      </div>
+                      <div>
+                        <label className="block text-xs text-muted">
+                          Commission Rate (%)
+                          <input
+                            type="number"
+                            min={1}
+                            max={25}
+                            defaultValue={a.commission_rate}
+                            onBlur={(e) => {
+                              const next = Math.max(1, Math.min(25, Number(e.target.value) || 6));
+                              if (next !== a.commission_rate) {
+                                void runAction(
+                                  () =>
+                                    adminUpdateAgencyRateServer({
+                                      data: { targetUserId: a.user_id, commissionRate: next },
+                                    }),
+                                  "Commission rate updated",
+                                );
+                              }
+                            }}
+                            className={cn(fieldClass, "mt-1")}
+                          />
+                        </label>
+                      </div>
                     </div>
                   </div>
-                  <div>
-                    <label className="block text-xs text-muted">
-                      Partner Commission Rate (%)
-                      <input
-                        type="number"
-                        min={1}
-                        max={20}
-                        value={localAgency.commissionRate}
-                        onChange={(e) => setLocalAgencyRate(Number(e.target.value) || 6)}
-                        className={cn(fieldClass, "mt-1")}
-                      />
-                    </label>
-                  </div>
-                </div>
-              </div>
+                ))
+              )}
             </div>
           ) : null}
 
@@ -614,7 +842,7 @@ function AdminPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
-                    {properties.map((p) => (
+                    {data.properties.map((p) => (
                       <tr key={p.id}>
                         <td className="py-3 pr-3">
                           <Link
@@ -629,17 +857,26 @@ function AdminPage() {
                           </p>
                         </td>
                         <td className="py-3 pr-3 font-mono font-semibold tabular-nums">
-                          {formatPropertyPrice(p)}
+                          {formatCompactInr(p.price)}
                         </td>
-                        <td className="py-3 pr-3 font-mono text-[11px] text-muted">{p.reraId}</td>
+                        <td className="py-3 pr-3 font-mono text-[11px] text-muted">
+                          {p.rera_id || "—"}
+                        </td>
                         <td className="py-3 pr-3">
                           <select
                             aria-label={`Status for ${p.title}`}
                             value={p.status}
+                            disabled={busy}
                             onChange={(e) =>
-                              setPropertyStatus(
-                                p.id,
-                                e.target.value as "available" | "reserved" | "closed",
+                              void runAction(
+                                () =>
+                                  adminModeratePropertyServer({
+                                    data: {
+                                      id: p.id,
+                                      status: e.target.value as "available" | "reserved" | "closed",
+                                    },
+                                  }),
+                                "Property status updated",
                               )
                             }
                             className="rounded-control border border-line bg-paper px-2 py-1 text-xs font-semibold"
@@ -653,7 +890,16 @@ function AdminPage() {
                           <div className="inline-flex gap-1.5">
                             <button
                               type="button"
-                              onClick={() => togglePropertyVerified(p.id)}
+                              disabled={busy}
+                              onClick={() =>
+                                void runAction(
+                                  () =>
+                                    adminModeratePropertyServer({
+                                      data: { id: p.id, verified: !p.verified },
+                                    }),
+                                  p.verified ? "Verification removed" : "Property verified",
+                                )
+                              }
                               className={cn(
                                 "rounded-control border px-2.5 py-1 font-semibold",
                                 p.verified
@@ -665,7 +911,16 @@ function AdminPage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => togglePropertyFeatured(p.id)}
+                              disabled={busy}
+                              onClick={() =>
+                                void runAction(
+                                  () =>
+                                    adminModeratePropertyServer({
+                                      data: { id: p.id, featured: !p.featured },
+                                    }),
+                                  p.featured ? "Featured removed" : "Property featured (14d)",
+                                )
+                              }
                               className={cn(
                                 "rounded-control border px-2.5 py-1 font-semibold",
                                 p.featured
@@ -689,7 +944,7 @@ function AdminPage() {
             <div className="rounded-card border border-line bg-surface p-5">
               <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                 <h2 className="text-base font-bold text-ink">
-                  Marketplace Listings ({listings.length})
+                  Marketplace Listings ({data.listings.length})
                 </h2>
                 <input
                   value={search}
@@ -699,7 +954,7 @@ function AdminPage() {
                 />
               </div>
               <div className="mt-4 divide-y divide-line text-sm">
-                {listings
+                {data.listings
                   .filter((l) => {
                     const q = search.trim().toLowerCase();
                     if (!q) return true;
@@ -726,20 +981,38 @@ function AdminPage() {
                       <div className="flex flex-wrap gap-1.5 text-xs">
                         <button
                           type="button"
-                          onClick={() => toggleListingVerified(l.id)}
+                          disabled={busy}
+                          onClick={() =>
+                            void runAction(
+                              () =>
+                                adminModerateListingServer({
+                                  data: { id: l.id, verifiedByAgency: !l.verified_by_agency },
+                                }),
+                              "Inspection status updated",
+                            )
+                          }
                           className={cn(
                             "inline-flex items-center gap-1 rounded-control border px-2.5 py-1.5 font-semibold",
-                            l.verifiedByAgency
+                            l.verified_by_agency
                               ? "border-navy bg-brand-soft text-navy"
                               : "border-line text-muted",
                           )}
                         >
                           <CheckCircle2 className="size-3.5" />
-                          {l.verifiedByAgency ? "Inspected" : "Mark Inspected"}
+                          {l.verified_by_agency ? "Inspected" : "Mark Inspected"}
                         </button>
                         <button
                           type="button"
-                          onClick={() => toggleListingFeatured(l.id)}
+                          disabled={busy}
+                          onClick={() =>
+                            void runAction(
+                              () =>
+                                adminModerateListingServer({
+                                  data: { id: l.id, featured: !l.featured },
+                                }),
+                              "Featured updated",
+                            )
+                          }
                           className={cn(
                             "inline-flex items-center gap-1 rounded-control border px-2.5 py-1.5 font-semibold",
                             l.featured
@@ -752,7 +1025,16 @@ function AdminPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => toggleListingFlag(l.id)}
+                          disabled={busy}
+                          onClick={() =>
+                            void runAction(
+                              () =>
+                                adminModerateListingServer({
+                                  data: { id: l.id, flagged: !l.flagged },
+                                }),
+                              "Flag updated",
+                            )
+                          }
                           className={cn(
                             "inline-flex items-center gap-1 rounded-control border px-2.5 py-1.5 font-semibold",
                             l.flagged ? "border-navy bg-ink text-surface" : "border-line text-muted",
@@ -763,10 +1045,16 @@ function AdminPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            removeListing(l.id);
-                            toast("Listing removed");
-                          }}
+                          disabled={busy}
+                          onClick={() =>
+                            void runAction(
+                              () =>
+                                adminModerateListingServer({
+                                  data: { id: l.id, remove: true },
+                                }),
+                              "Listing removed",
+                            )
+                          }
                           className="inline-flex items-center gap-1 rounded-control border border-line px-2.5 py-1.5 font-semibold text-muted hover:text-ink"
                         >
                           <XCircle className="size-3.5" />
@@ -783,15 +1071,15 @@ function AdminPage() {
             <div className="grid gap-6 lg:grid-cols-2">
               <div className="rounded-card border border-line bg-surface p-5">
                 <h2 className="text-base font-bold text-ink">
-                  Simulated Orders & Invoices ({orders.length})
+                  Simulated Orders & Invoices ({data.orders.length})
                 </h2>
                 <div className="mt-3 divide-y divide-line text-sm">
-                  {orders.map((o) => (
+                  {data.orders.map((o) => (
                     <div key={o.id} className="flex items-center justify-between py-2.5">
                       <div>
                         <p className="font-mono text-xs font-bold text-ink">{o.id}</p>
                         <p className="text-xs text-muted">
-                          {o.items.map((i) => i.title).join(", ")} · {o.paymentMethod}
+                          {o.items.map((i) => i.title).join(", ")} · {o.payment_method}
                         </p>
                       </div>
                       <span className="font-mono font-bold tabular-nums text-ink">
@@ -807,26 +1095,32 @@ function AdminPage() {
                   Agency Commission & Payout Ledger
                 </h2>
                 <div className="mt-3 divide-y divide-line text-sm">
-                  {payoutRequests.map((pay) => (
+                  {data.payouts.map((pay) => (
                     <div
                       key={pay.id}
                       className="flex items-center justify-between gap-3 py-2.5"
                     >
                       <div>
                         <p className="font-semibold text-ink">
-                          {pay.partnerName} · {formatInr(pay.amount)}
+                          {pay.partner_name} · {formatInr(pay.amount)}
                         </p>
                         <p className="text-xs text-muted">
-                          {pay.upiOrBank} · {pay.status}
+                          {pay.upi_or_bank} · {pay.status}
                         </p>
                       </div>
-                      {pay.status === "pending" ? (
+                      {pay.status === "pending" && pay.partner_user_id !== data.currentAdminId ? (
                         <button
                           type="button"
-                          onClick={() => {
-                            reviewPayout(pay.id, "simulated-paid");
-                            toast.success("Simulated payout settled");
-                          }}
+                          disabled={busy}
+                          onClick={() =>
+                            void runAction(
+                              () =>
+                                adminReviewPayoutServer({
+                                  data: { id: pay.id, status: "simulated-paid" },
+                                }),
+                              "Simulated payout settled",
+                            )
+                          }
                           className="rounded-control bg-navy px-3 py-1.5 text-xs font-semibold text-surface"
                         >
                           Settle
@@ -843,27 +1137,30 @@ function AdminPage() {
             <div className="rounded-card border border-line bg-surface p-5">
               <h2 className="text-base font-bold text-ink">Active & Historical Subscriptions</h2>
               <div className="mt-3 divide-y divide-line text-sm">
-                {subscriptions.map((sub) => (
+                {data.subscriptions.map((sub) => (
                   <div
                     key={sub.id}
                     className="flex flex-wrap items-center justify-between gap-3 py-3"
                   >
                     <div>
                       <p className="font-semibold text-ink">
-                        {sub.name} · {sub.subscriberName}
+                        {sub.plan_name} · {sub.subscriber_name}
                       </p>
                       <p className="text-xs text-muted">
                         {formatInr(sub.price)} {sub.cadence} · Status: {sub.status} · Renews{" "}
-                        {sub.renewsOn}
+                        {sub.renews_on}
                       </p>
                     </div>
                     {sub.status === "active" ? (
                       <button
                         type="button"
-                        onClick={() => {
-                          cancelSubscription(sub.id);
-                          toast("Subscription cancelled");
-                        }}
+                        disabled={busy}
+                        onClick={() =>
+                          void runAction(
+                            () => cancelSubscriptionServer({ data: { id: sub.id } }),
+                            "Subscription cancelled",
+                          )
+                        }
                         className="rounded-control border border-line px-3 py-1.5 text-xs font-semibold text-muted hover:text-ink"
                       >
                         Cancel plan
@@ -880,13 +1177,18 @@ function AdminPage() {
               className="max-w-2xl space-y-4 rounded-card border border-line bg-surface p-5"
               onSubmit={(e) => {
                 e.preventDefault();
-                updatePlatformSettings({
-                  commissionPercent: Math.max(1, Math.min(25, Number(commissionDraft) || 6)),
-                  featuredFeeInr: Math.max(49, Number(featuredFeeDraft) || 299),
-                  siteVisitDepositInr: Math.max(0, Number(visitDepositDraft) || 0),
-                  maintenanceBanner: bannerDraft.trim(),
-                });
-                toast.success("Platform settings saved");
+                void runAction(
+                  () =>
+                    adminUpdatePlatformSettingsServer({
+                      data: {
+                        commissionPercent: Math.max(1, Math.min(25, Number(commissionDraft) || 6)),
+                        featuredFeeInr: Math.max(49, Number(featuredFeeDraft) || 299),
+                        siteVisitDepositInr: Math.max(0, Number(visitDepositDraft) || 0),
+                        maintenanceBanner: bannerDraft.trim(),
+                      },
+                    }),
+                  "Platform settings saved",
+                );
               }}
             >
               <h2 className="text-base font-bold text-ink">Global Platform Settings</h2>
@@ -895,6 +1197,8 @@ function AdminPage() {
                   Default Agency Commission (%)
                   <input
                     type="number"
+                    min={1}
+                    max={25}
                     value={commissionDraft}
                     onChange={(e) => setCommissionDraft(e.target.value)}
                     className={cn(fieldClass, "mt-1.5")}
@@ -904,6 +1208,8 @@ function AdminPage() {
                   Featured Boost Fee (₹)
                   <input
                     type="number"
+                    min={49}
+                    max={50000}
                     value={featuredFeeDraft}
                     onChange={(e) => setFeaturedFeeDraft(e.target.value)}
                     className={cn(fieldClass, "mt-1.5")}
@@ -913,6 +1219,8 @@ function AdminPage() {
                   Site Visit Deposit (₹)
                   <input
                     type="number"
+                    min={0}
+                    max={50000}
                     value={visitDepositDraft}
                     onChange={(e) => setVisitDepositDraft(e.target.value)}
                     className={cn(fieldClass, "mt-1.5")}
@@ -920,7 +1228,7 @@ function AdminPage() {
                 </label>
               </div>
               <label className="block text-xs font-semibold text-ink">
-                Global Announcement Banner (optional — appears at top of app)
+                Global Announcement Banner (optional)
                 <input
                   value={bannerDraft}
                   onChange={(e) => setBannerDraft(e.target.value)}
@@ -931,27 +1239,13 @@ function AdminPage() {
               <div className="flex flex-wrap items-center gap-3 pt-2">
                 <button
                   type="submit"
+                  disabled={busy}
                   className={cn(
                     press,
                     "min-h-11 rounded-control bg-navy px-5 text-sm font-semibold text-surface",
                   )}
                 >
                   Save settings
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    updatePlatformSettings(DEFAULT_PLATFORM_SETTINGS);
-                    setCommissionDraft(String(DEFAULT_PLATFORM_SETTINGS.commissionPercent));
-                    setFeaturedFeeDraft(String(DEFAULT_PLATFORM_SETTINGS.featuredFeeInr));
-                    setVisitDepositDraft(String(DEFAULT_PLATFORM_SETTINGS.siteVisitDepositInr));
-                    setBannerDraft(DEFAULT_PLATFORM_SETTINGS.maintenanceBanner);
-                    toast("Restored default settings");
-                  }}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-control border border-line px-4 text-xs font-semibold text-muted hover:text-ink"
-                >
-                  <RotateCcw className="size-3.5" />
-                  Restore defaults
                 </button>
               </div>
             </form>

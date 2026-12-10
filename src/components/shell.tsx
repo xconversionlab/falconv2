@@ -12,7 +12,9 @@ import {
 import { useEffect, useRef, type ReactNode } from "react";
 import { Toaster } from "sonner";
 import { press } from "@/components/widgets";
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { ALL_CITY, CITIES } from "@/lib/market/catalog";
+import { useT } from "@/lib/market/i18n";
 import { unreadTotal, useMarket } from "@/lib/market/store";
 import { cn } from "@/lib/utils";
 
@@ -29,19 +31,31 @@ function hideMobileNav(pathname: string) {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const scroller = useRef<HTMLDivElement>(null);
+  const { user } = useCurrentUserState();
+  const { t } = useT();
+
   const city = useMarket((state) => state.city);
   const threads = useMarket((state) => state.threads);
-  const cartCount = useMarket((state) => state.cart.reduce((s, i) => s + i.qty, 0));
+  const cart = useMarket((state) => state.cart);
+  const viewer = useMarket((state) => state.viewer);
   const banner = useMarket((state) => state.platformSettings.maintenanceBanner);
   const locationOpen = useMarket((state) => state.locationOpen);
   const setLocationOpen = useMarket((state) => state.setLocationOpen);
   const setCity = useMarket((state) => state.setCity);
-  const unread = unreadTotal(threads);
+
+  const cartCount = cart.length ? cart.reduce((s, i) => s + i.qty, 0) : viewer.cartCount;
+  const unread = unreadTotal(threads, viewer.unreadCount);
   const navHidden = hideMobileNav(pathname);
 
   useEffect(() => {
-    void useMarket.persist.rehydrate();
+    void Promise.resolve(useMarket.persist.rehydrate()).finally(() => {
+      void useMarket.getState().hydratePlatform();
+    });
   }, []);
+
+  useEffect(() => {
+    void useMarket.getState().hydratePlatform();
+  }, [user?.id]);
 
   useEffect(() => {
     if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
@@ -60,7 +74,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       ) : null}
 
-      {/* Desktop Top Bar: strict 3-zone contract */}
+      {/* Desktop Top Bar */}
       <header className="sticky top-0 z-30 hidden h-16 border-b border-line bg-surface/95 backdrop-blur-md md:block">
         <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-8 px-6">
           <Link
@@ -86,27 +100,32 @@ export function AppShell({ children }: { children: ReactNode }) {
             className="flex items-center gap-7 text-sm font-semibold text-muted"
             aria-label="Primary desktop navigation"
           >
-            <DesktopNavLink to="/" active={pathname === "/" || pathname.startsWith("/category") || pathname.startsWith("/search")}>
-              Marketplace
+            <DesktopNavLink
+              to="/"
+              active={
+                pathname === "/" || pathname.startsWith("/category") || pathname.startsWith("/search")
+              }
+            >
+              {t("marketplace")}
             </DesktopNavLink>
-            <DesktopNavLink to="/real-estate" active={pathname.startsWith("/real-estate") || pathname.startsWith("/property")}>
-              Real Estate
+            <DesktopNavLink
+              to="/real-estate"
+              active={pathname.startsWith("/real-estate") || pathname.startsWith("/property")}
+            >
+              {t("realEstate")}
             </DesktopNavLink>
             <DesktopNavLink to="/agency" active={pathname.startsWith("/agency")}>
-              Agency
+              {t("agency")}
             </DesktopNavLink>
             <DesktopNavLink to="/premium" active={pathname.startsWith("/premium")}>
-              Premium
-            </DesktopNavLink>
-            <DesktopNavLink to="/admin" active={pathname.startsWith("/admin")}>
-              Admin
+              {t("premium")}
             </DesktopNavLink>
           </nav>
 
           <div className="flex shrink-0 items-center gap-3">
             <Link
               to="/chats"
-              aria-label="Messages"
+              aria-label={t("messages")}
               className="relative grid size-10 place-items-center rounded-control text-muted transition-colors hover:bg-desk hover:text-ink"
             >
               <MessageCircle className="size-5" />
@@ -117,7 +136,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               to="/account"
               search={{ section: "cart" }}
-              aria-label="Cart"
+              aria-label={t("cart")}
               className="relative grid size-10 place-items-center rounded-control text-muted transition-colors hover:bg-desk hover:text-ink"
             >
               <ShoppingBag className="size-5" />
@@ -130,7 +149,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               to="/account"
               search={{}}
-              aria-label="Account"
+              aria-label={t("account")}
               className={cn(
                 "grid size-10 place-items-center rounded-control transition-colors hover:bg-desk",
                 pathname.startsWith("/account") ? "bg-brand-soft text-navy" : "text-muted hover:text-ink",
@@ -147,7 +166,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               )}
             >
               <Plus className="size-4" />
-              Post ad
+              {t("postAd")}
             </Link>
           </div>
         </div>
@@ -172,7 +191,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 backdrop-blur-xs md:items-center">
           <div className="flex max-h-[82dvh] w-full flex-col rounded-t-card bg-surface shadow-sheet md:max-w-md md:rounded-card">
             <div className="flex h-14 items-center justify-between border-b border-line px-4">
-              <h2 className="text-base font-bold text-ink">Select location</h2>
+              <h2 className="text-base font-bold text-ink">{t("selectLocation")}</h2>
               <button
                 type="button"
                 aria-label="Close"
@@ -191,7 +210,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   setLocationOpen(false);
                 }}
               />
-              <p className="mt-4 mb-2 px-1 text-xs font-semibold text-muted">Major cities</p>
+              <p className="mt-4 mb-2 px-1 text-xs font-semibold text-muted">{t("majorCities")}</p>
               <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                 {CITIES.map((name) => (
                   <CityButton
@@ -220,7 +239,7 @@ function DesktopNavLink({
   active,
   children,
 }: {
-  to: "/" | "/real-estate" | "/agency" | "/premium" | "/admin";
+  to: "/" | "/real-estate" | "/agency" | "/premium";
   active: boolean;
   children: string;
 }) {
@@ -268,29 +287,30 @@ function CityButton({
 }
 
 function BottomNav({ pathname, unread }: { pathname: string; unread: number }) {
+  const { t } = useT();
   const items = [
     {
       to: "/" as const,
-      label: "Market",
+      label: t("market"),
       icon: Home,
       on: pathname === "/" || pathname.startsWith("/category"),
     },
     {
       to: "/real-estate" as const,
-      label: "Estate",
+      label: t("estate"),
       icon: Building2,
       on: pathname.startsWith("/real-estate") || pathname.startsWith("/property"),
     },
     {
       to: "/chats" as const,
-      label: "Chats",
+      label: t("chats"),
       icon: MessageCircle,
       on: pathname.startsWith("/chats"),
       badge: unread,
     },
     {
       to: "/account" as const,
-      label: "Account",
+      label: t("account"),
       icon: CircleUser,
       on:
         pathname.startsWith("/account") ||
@@ -328,7 +348,7 @@ function BottomNav({ pathname, unread }: { pathname: string; unread: number }) {
         <span className="-mt-4 grid size-12 place-items-center rounded-full bg-navy text-surface shadow-fab ring-4 ring-surface">
           <Plus className="size-6" strokeWidth={2.25} />
         </span>
-        Sell
+        {t("sell")}
       </Link>
       {right.map((item) => (
         <NavTab

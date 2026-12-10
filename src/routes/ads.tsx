@@ -1,23 +1,57 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { LayoutGrid, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { FalconSignIn } from "@/components/falcon-sign-in";
 import { CategoryIcon, EmptyState, press } from "@/components/widgets";
 import { formatPrice, postedAgo, type Listing } from "@/lib/market/catalog";
+import { listMyListings, setListingStatusServer } from "@/lib/market/marketplace-api";
+import { addToPremiumCartServer } from "@/lib/market/premium-api";
 import { useMarket } from "@/lib/market/store";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/ads")({ component: AdsPage });
 
 function AdsPage() {
-  const listings = useMarket((state) => state.listings);
-  const setStatus = useMarket((state) => state.setStatus);
-  const removeListing = useMarket((state) => state.removeListing);
-  const bump = useMarket((state) => state.bump);
-  const addToCart = useMarket((state) => state.addToCart);
+  const viewer = useMarket((state) => state.viewer);
+  const [mineAll, setMineAll] = useState<Listing[]>([]);
+  const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"active" | "sold">("active");
   const [confirmId, setConfirmId] = useState<string | null>(null);
-  const mine = listings.filter((listing) => listing.sellerId === "me" && listing.status === tab);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!viewer.userId) {
+      setMineAll([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const rows = await listMyListings();
+      setMineAll(rows);
+    } catch {
+      setMineAll([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [viewer.userId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (viewer.loaded && !viewer.userId) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-10">
+        <h1 className="mb-2 text-2xl font-bold text-ink">My Ads</h1>
+        <p className="mb-4 text-sm text-muted">Sign in to manage your published listings.</p>
+        <FalconSignIn />
+      </div>
+    );
+  }
+
+  const mine = mineAll.filter((listing) => listing.status === tab);
 
   return (
     <div className="min-h-full pb-12">
@@ -41,7 +75,9 @@ function AdsPage() {
           </div>
         </div>
 
-        {mine.length === 0 ? (
+        {loading ? (
+          <p className="py-10 text-sm text-muted">Loading your ads…</p>
+        ) : mine.length === 0 ? (
           <EmptyState
             icon={<LayoutGrid className="size-7" />}
             title={tab === "active" ? "No live ads" : "Nothing sold yet"}
@@ -68,26 +104,61 @@ function AdsPage() {
               <AdRow
                 key={listing.id}
                 listing={listing}
+                busy={busy}
                 confirming={confirmId === listing.id}
                 onConfirm={() => setConfirmId(listing.id)}
                 onCancel={() => setConfirmId(null)}
-                onDelete={() => {
-                  removeListing(listing.id);
-                  setConfirmId(null);
-                  toast("Ad deleted");
+                onDelete={async () => {
+                  setBusy(true);
+                  try {
+                    await setListingStatusServer({ data: { id: listing.id, action: "removed" } });
+                    setConfirmId(null);
+                    await Promise.all([load(), useMarket.getState().refreshMarketplace()]);
+                    toast("Ad deleted");
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : "Failed to delete");
+                  } finally {
+                    setBusy(false);
+                  }
                 }}
-                onStatus={() => {
+                onStatus={async () => {
                   const next = listing.status === "sold" ? "active" : "sold";
-                  setStatus(listing.id, next);
-                  toast(next === "sold" ? "Marked as sold" : "Ad is live again");
+                  setBusy(true);
+                  try {
+                    await setListingStatusServer({ data: { id: listing.id, action: next } });
+                    await Promise.all([load(), useMarket.getState().refreshMarketplace()]);
+                    toast(next === "sold" ? "Marked as sold" : "Ad is live again");
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : "Failed to update status");
+                  } finally {
+                    setBusy(false);
+                  }
                 }}
-                onBump={() => {
-                  bump(listing.id);
-                  toast.success("Bumped to the top");
+                onBump={async () => {
+                  setBusy(true);
+                  try {
+                    await setListingStatusServer({ data: { id: listing.id, action: "bump" } });
+                    await Promise.all([load(), useMarket.getState().refreshMarketplace()]);
+                    toast.success("Bumped to the top");
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : "Failed to bump");
+                  } finally {
+                    setBusy(false);
+                  }
                 }}
-                onBoost={() => {
-                  addToCart("featured-boost", listing.id);
-                  toast.success("Featured boost added to cart");
+                onBoost={async () => {
+                  setBusy(true);
+                  try {
+                    await addToPremiumCartServer({
+                      data: { planId: "featured-boost", targetListingId: listing.id },
+                    });
+                    await useMarket.getState().refreshPremium();
+                    toast.success("Featured boost added to cart");
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : "Could not add boost");
+                  } finally {
+                    setBusy(false);
+                  }
                 }}
               />
             ))}
@@ -100,6 +171,7 @@ function AdsPage() {
 
 function AdRow({
   listing,
+  busy,
   confirming,
   onConfirm,
   onCancel,
@@ -109,13 +181,14 @@ function AdRow({
   onBoost,
 }: {
   listing: Listing;
+  busy: boolean;
   confirming: boolean;
   onConfirm: () => void;
   onCancel: () => void;
-  onDelete: () => void;
-  onStatus: () => void;
-  onBump: () => void;
-  onBoost: () => void;
+  onDelete: () => Promise<void>;
+  onStatus: () => Promise<void>;
+  onBump: () => Promise<void>;
+  onBoost: () => Promise<void>;
 }) {
   return (
     <li className="rounded-card border border-line bg-surface p-4 card-elevated">
@@ -154,7 +227,8 @@ function AdRow({
         {listing.status === "active" ? (
           <button
             type="button"
-            onClick={onBump}
+            disabled={busy}
+            onClick={() => void onBump()}
             className={cn(
               press,
               "h-10 rounded-control border border-line text-xs font-semibold text-ink",
@@ -165,7 +239,8 @@ function AdRow({
         ) : (
           <button
             type="button"
-            onClick={onStatus}
+            disabled={busy}
+            onClick={() => void onStatus()}
             className={cn(
               press,
               "h-10 rounded-control border border-line text-xs font-semibold text-ink",
@@ -177,7 +252,8 @@ function AdRow({
         {listing.status === "active" && !listing.featured ? (
           <button
             type="button"
-            onClick={onBoost}
+            disabled={busy}
+            onClick={() => void onBoost()}
             className={cn(
               press,
               "inline-flex h-10 items-center justify-center gap-1 rounded-control border border-brand bg-brand-soft text-xs font-semibold text-navy",
@@ -190,7 +266,8 @@ function AdRow({
         {listing.status === "active" ? (
           <button
             type="button"
-            onClick={onStatus}
+            disabled={busy}
+            onClick={() => void onStatus()}
             className={cn(
               press,
               "h-10 rounded-control border border-line text-xs font-semibold text-ink",
@@ -202,7 +279,8 @@ function AdRow({
         {confirming ? (
           <button
             type="button"
-            onClick={onDelete}
+            disabled={busy}
+            onClick={() => void onDelete()}
             className={cn(
               press,
               "h-10 rounded-control bg-navy text-xs font-semibold text-surface",

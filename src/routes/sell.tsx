@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Check, ImagePlus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { FalconSignIn } from "@/components/falcon-sign-in";
 import { CategoryIcon, Field, ScreenHeader, fieldClass, press } from "@/components/widgets";
 import {
   CATEGORIES,
@@ -11,6 +12,8 @@ import {
   type Condition,
   type Kind,
 } from "@/lib/market/catalog";
+import { DEMO_MODE } from "@/lib/market/demo";
+import { getListingDetail, saveListing } from "@/lib/market/marketplace-api";
 import { filesToPhotos } from "@/lib/market/photos";
 import { useMarket } from "@/lib/market/store";
 import { cn } from "@/lib/utils";
@@ -27,13 +30,11 @@ const STEPS = ["Category", "Details", "Place", "Photos"];
 function SellPage() {
   const { edit } = Route.useSearch();
   const navigate = useNavigate();
-  const existing = useMarket((state) =>
-    state.listings.find((listing) => listing.id === edit && listing.sellerId === "me"),
-  );
+  const viewer = useMarket((state) => state.viewer);
   const profile = useMarket((state) => state.profile);
-  const publish = useMarket((state) => state.publish);
-  const updateListing = useMarket((state) => state.updateListing);
-  const [hydrated, setHydrated] = useState(false);
+
+  const [loadingEdit, setLoadingEdit] = useState(Boolean(edit));
+  const [editForbidden, setEditForbidden] = useState(false);
   const [step, setStep] = useState(0);
   const [category, setCategory] = useState("mobiles");
   const [title, setTitle] = useState("");
@@ -42,32 +43,53 @@ function SellPage() {
   const [kind, setKind] = useState<Kind>("sale");
   const [price, setPrice] = useState("");
   const [negotiable, setNegotiable] = useState(true);
-  const [city, setCity] = useState(profile.city);
-  const [area, setArea] = useState(profile.area);
+  const [city, setCity] = useState(profile.city || "Mumbai");
+  const [area, setArea] = useState(profile.area || "");
   const [images, setImages] = useState<string[]>([]);
-  const [filled, setFilled] = useState(!edit);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    void Promise.resolve(useMarket.persist.rehydrate()).finally(() => setHydrated(true));
-  }, []);
+    if (!edit) {
+      setLoadingEdit(false);
+      return;
+    }
+    setLoadingEdit(true);
+    getListingDetail({ data: { id: edit } })
+      .then((res) => {
+        if (!res || (!res.isOwner && !viewer.isAdmin)) {
+          setEditForbidden(true);
+          return;
+        }
+        const ex = res.listing;
+        setCategory(ex.category);
+        setTitle(ex.title);
+        setDescription(ex.description);
+        setCondition(ex.condition ?? "good");
+        setKind(ex.kind);
+        setPrice(String(ex.price));
+        setNegotiable(ex.negotiable);
+        setCity(ex.city);
+        setArea(ex.area);
+        setImages(ex.images);
+        setStep(1);
+      })
+      .catch(() => setEditForbidden(true))
+      .finally(() => setLoadingEdit(false));
+  }, [edit, viewer.isAdmin]);
 
-  useEffect(() => {
-    if (!existing || filled) return;
-    setCategory(existing.category);
-    setTitle(existing.title);
-    setDescription(existing.description);
-    setCondition(existing.condition ?? "good");
-    setKind(existing.kind);
-    setPrice(String(existing.price));
-    setNegotiable(existing.negotiable);
-    setCity(existing.city);
-    setArea(existing.area);
-    setImages(existing.images);
-    setStep(1);
-    setFilled(true);
-  }, [existing, filled]);
+  if (viewer.loaded && !viewer.userId) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-8">
+        <ScreenHeader title="Post an ad" />
+        <p className="mt-4 mb-4 text-sm text-muted">
+          Sign in to publish and manage Marketplace listings on Falcon.
+        </p>
+        <FalconSignIn />
+      </div>
+    );
+  }
 
-  if (edit && !hydrated) {
+  if (loadingEdit) {
     return (
       <div className="mx-auto max-w-2xl">
         <ScreenHeader title="Edit ad" />
@@ -76,7 +98,7 @@ function SellPage() {
     );
   }
 
-  if (edit && hydrated && !existing) {
+  if (edit && editForbidden) {
     return (
       <div className="mx-auto max-w-2xl">
         <ScreenHeader title="Edit ad" />
@@ -87,7 +109,7 @@ function SellPage() {
     );
   }
 
-  const library = PHOTO_LIBRARY[category] ?? [];
+  const library = DEMO_MODE ? (PHOTO_LIBRARY[category] ?? []) : [];
   const isJob = category === "jobs";
   const resolvedKind: Kind = isJob ? "job" : category === "property" ? kind : "sale";
 
@@ -98,62 +120,63 @@ function SellPage() {
     }
     if (step === 1) {
       if (title.trim().length < 6) {
-        toast("Add a clearer title");
+        toast("Add a clearer title (min 6 characters)");
         return;
       }
       if (description.trim().length < 12) {
-        toast("Tell buyers a bit more");
+        toast("Tell buyers a bit more (min 12 characters)");
         return;
       }
       const amount = Number(price);
       if (!Number.isFinite(amount) || amount <= 0) {
-        toast("Enter a price");
+        toast("Enter a valid price");
         return;
       }
     }
     if (step === 2 && area.trim().length < 2) {
-      toast("Add an area");
+      toast("Add an area or neighbourhood");
       return;
     }
     setStep((value) => Math.min(3, value + 1));
   };
 
-  const submit = () => {
+  const submit = async () => {
     if (!isJob && images.length === 0) {
-      toast("Pick at least one photo");
+      toast.error("Upload at least one photo");
       return;
     }
-    const draft = {
-      title: title.trim(),
-      description: description.trim(),
-      price: Number(price),
-      kind: resolvedKind,
-      negotiable: isJob ? false : negotiable,
-      category,
-      condition: isJob || category === "property" ? null : condition,
-      city,
-      area: area.trim(),
-      images: isJob ? [] : images.slice(0, 4),
-    };
-    if (existing) {
-      updateListing(existing.id, draft);
-      toast.success("Ad updated");
-      void navigate({ to: "/listing/$id", params: { id: existing.id } });
-      return;
+    setSubmitting(true);
+    try {
+      const res = await saveListing({
+        data: {
+          id: edit || undefined,
+          title: title.trim(),
+          description: description.trim(),
+          price: Number(price),
+          kind: resolvedKind,
+          negotiable: isJob ? false : negotiable,
+          category,
+          condition: isJob || category === "property" ? null : condition,
+          city,
+          area: area.trim(),
+          images: isJob ? [] : images.slice(0, 4),
+        },
+      });
+      await useMarket.getState().refreshMarketplace();
+      toast.success(edit ? "Ad updated" : "Your ad is live");
+      void navigate({ to: "/listing/$id", params: { id: res.id } });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not save listing");
+    } finally {
+      setSubmitting(false);
     }
-    const id = publish(draft);
-    toast.success("Your ad is live");
-    window.setTimeout(() => {
-      useMarket.getState().receiveInquiry(id);
-    }, 1600);
-    void navigate({ to: "/listing/$id", params: { id } });
   };
 
   return (
     <div className="min-h-full pb-12">
       <div className="md:hidden">
         <ScreenHeader
-          title={existing ? "Edit ad" : "Post an ad"}
+          title={edit ? "Edit ad" : "Post an ad"}
           onBack={step > 0 ? () => setStep((value) => value - 1) : undefined}
         />
       </div>
@@ -161,7 +184,7 @@ function SellPage() {
       <div className="mx-auto max-w-2xl px-4 py-4 md:py-8">
         <div className="hidden items-center justify-between pb-4 md:flex">
           <h1 className="text-2xl font-bold text-ink">
-            {existing ? "Edit Listing" : "Post on Falcon Marketplace"}
+            {edit ? "Edit Listing" : "Post on Falcon Marketplace"}
           </h1>
           {step > 0 ? (
             <button
@@ -227,7 +250,7 @@ function SellPage() {
                   onChange={(event) => setTitle(event.target.value)}
                   className={fieldClass}
                   placeholder="What are you offering?"
-                  maxLength={80}
+                  maxLength={120}
                 />
               </Field>
               <Field label="Description">
@@ -236,7 +259,7 @@ function SellPage() {
                   onChange={(event) => setDescription(event.target.value)}
                   className={cn(fieldClass, "h-32 resize-none py-3")}
                   placeholder="Condition, what's included, when you can meet."
-                  maxLength={600}
+                  maxLength={1500}
                 />
               </Field>
               {category === "property" ? (
@@ -345,7 +368,7 @@ function SellPage() {
                   onChange={(event) => setArea(event.target.value)}
                   className={fieldClass}
                   placeholder="Neighbourhood"
-                  maxLength={40}
+                  maxLength={80}
                 />
               </Field>
               <button
@@ -370,7 +393,7 @@ function SellPage() {
               ) : (
                 <>
                   <p className="text-sm text-muted">
-                    Add up to four photos. Sample library photos are ready below for quick testing.
+                    Upload up to four actual photos of your item (JPEG, PNG, or WebP).
                   </p>
                   {images.length ? (
                     <div className="flex gap-2 overflow-x-auto">
@@ -398,10 +421,10 @@ function SellPage() {
                     )}
                   >
                     <ImagePlus className="size-5 text-navy" />
-                    Add from your device
+                    Upload photos from your device
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp"
                       multiple
                       className="sr-only"
                       onChange={(event) => {
@@ -424,7 +447,7 @@ function SellPage() {
                   {library.length ? (
                     <>
                       <p className="text-xs font-semibold tracking-wide text-muted uppercase">
-                        Or choose sample photography
+                        Demo sample photos (VITE_DEMO_MODE enabled)
                       </p>
                       <div className="grid grid-cols-3 gap-2">
                         {library.map((src) => {
@@ -463,13 +486,14 @@ function SellPage() {
               )}
               <button
                 type="button"
-                onClick={submit}
+                disabled={submitting}
+                onClick={() => void submit()}
                 className={cn(
                   press,
                   "h-12 w-full rounded-control bg-brand text-sm font-bold text-surface hover:bg-brand/90",
                 )}
               >
-                {existing ? "Save changes" : "Publish ad"}
+                {submitting ? "Saving…" : edit ? "Save changes" : "Publish ad"}
               </button>
             </div>
           ) : null}

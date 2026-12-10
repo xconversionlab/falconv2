@@ -64,6 +64,8 @@ jobs:
         run: npm install --no-save --no-audit --no-fund @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
 
       - name: Build Falcon as a local SPA
+        env:
+          VERCEL: "1"
         run: node scripts/with-app-env.mjs npx vite build
 
       - name: Verify bundled app entry

@@ -1,1 +1,0 @@
-import{$ as e,nt as t}from"./index-CIZzOfwl.js";var n=t();function r(){return(0,n.jsx)(`div`,{className:`h-full min-h-full`,children:(0,n.jsx)(e,{})})}export{r as component};

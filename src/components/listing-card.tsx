@@ -1,19 +1,44 @@
 import { Link } from "@tanstack/react-router";
 import { Heart } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
 import { CategoryIcon, PriceTag, press } from "@/components/widgets";
 import { categoryLabel, conditionLabel, postedAgo, type Listing } from "@/lib/market/catalog";
+import { useT } from "@/lib/market/i18n";
+import { toggleWishlistServer } from "@/lib/market/marketplace-api";
 import { useMarket } from "@/lib/market/store";
 import { cn } from "@/lib/utils";
 
 function SaveButton({ id }: { id: string }) {
   const saved = useMarket((state) => state.saved.includes(id));
-  const toggleSaved = useMarket((state) => state.toggleSaved);
+  const viewerUserId = useMarket((state) => state.viewer.userId);
+  const [busy, setBusy] = useState(false);
+
+  const onToggle = async () => {
+    if (!viewerUserId) {
+      toast.error("Please sign in to save listings");
+      return;
+    }
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await toggleWishlistServer({ data: { listingId: id } });
+      await useMarket.getState().refreshMarketplace();
+      toast.success(res.saved ? "Saved to wishlist" : "Removed from wishlist");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not update wishlist");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <button
       type="button"
       aria-label={saved ? "Remove from saved" : "Save ad"}
       aria-pressed={saved}
-      onClick={() => toggleSaved(id)}
+      disabled={busy}
+      onClick={() => void onToggle()}
       className={cn(
         press,
         "grid size-10 place-items-center rounded-full bg-surface/95 text-ink shadow-card backdrop-blur-sm",
@@ -25,6 +50,7 @@ function SaveButton({ id }: { id: string }) {
 }
 
 export function ListingCard({ listing }: { listing: Listing }) {
+  const { t } = useT();
   return (
     <article className="group relative">
       <Link
@@ -47,7 +73,9 @@ export function ListingCard({ listing }: { listing: Listing }) {
           )}
           {listing.status === "sold" ? (
             <div className="absolute inset-0 grid place-items-center bg-ink/50 backdrop-blur-[1px]">
-              <span className="text-xs font-bold tracking-wider text-surface uppercase">Sold</span>
+              <span className="text-xs font-bold tracking-wider text-surface uppercase">
+                {t("sold")}
+              </span>
             </div>
           ) : null}
         </div>
@@ -57,13 +85,13 @@ export function ListingCard({ listing }: { listing: Listing }) {
             {listing.featured ? (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="text-brand">Featured</span>
+                <span className="text-brand">{t("featured")}</span>
               </>
             ) : null}
             {listing.verifiedByAgency ? (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="text-navy">Verified</span>
+                <span className="text-navy">{t("verified")}</span>
               </>
             ) : null}
           </div>
@@ -84,6 +112,7 @@ export function ListingCard({ listing }: { listing: Listing }) {
 }
 
 export function ListingRow({ listing }: { listing: Listing }) {
+  const { t } = useT();
   return (
     <article className="group relative">
       <Link
@@ -117,7 +146,7 @@ export function ListingRow({ listing }: { listing: Listing }) {
             {listing.verifiedByAgency ? (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-semibold text-navy">Agency Verified</span>
+                <span className="font-semibold text-navy">{t("verified")}</span>
               </>
             ) : null}
           </div>

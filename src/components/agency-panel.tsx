@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Calculator,
   CheckCircle2,
@@ -7,65 +7,73 @@ import {
   IndianRupee,
   Package,
   Plus,
-  ShieldCheck,
   UserPlus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { FalconSignIn } from "@/components/falcon-sign-in";
 import { Field, fieldClass, press } from "@/components/widgets";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { applyAgency, getAgency, submitDeal } from "@/lib/market/agency";
+import {
+  addAgencyInventory,
+  addAgencyLead,
+  applyAgency,
+  getAgencyState,
+  requestAgencyPayout,
+  submitDeal,
+  updateAgencyInventoryStatus,
+  updateAgencyLeadStage,
+} from "@/lib/market/agency";
 import {
   CATEGORIES,
   CITIES,
   CONDITIONS,
   estimateValuation,
   formatInr,
-  postedAgo,
   type AgencyLead,
   type Condition,
 } from "@/lib/market/catalog";
 import { MEDIA } from "@/lib/market/media";
-import { useMarket } from "@/lib/market/store";
 import { cn } from "@/lib/utils";
 
+type AgencyPayload = Awaited<ReturnType<typeof getAgencyState>>;
+
+function formatIsoAgo(iso: string) {
+  const ts = new Date(iso).getTime();
+  if (!Number.isFinite(ts)) return "";
+  const mins = Math.floor((Date.now() - ts) / 60000);
+  if (mins < 60) return `${Math.max(1, mins)}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return `${Math.floor(hrs / 24)}d ago`;
+}
+
 export function AgencyPanel() {
-  const { user } = useCurrentUserState();
-  const [serverData, setServerData] = useState<Awaited<ReturnType<typeof getAgency>> | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    if (user && !user.isDevFallback) {
-      getAgency()
-        .then((v) => {
-          if (active) setServerData(v);
-        })
-        .catch(() => undefined);
-    }
-    return () => {
-      active = false;
-    };
-  }, [user]);
-
-  const localAgency = useMarket((s) => s.localAgency);
-  const applyLocalAgency = useMarket((s) => s.applyLocalAgency);
-  const setLocalAgencyStatus = useMarket((s) => s.setLocalAgencyStatus);
-  const agencyLeads = useMarket((s) => s.agencyLeads);
-  const addAgencyLead = useMarket((s) => s.addAgencyLead);
-  const updateLeadStage = useMarket((s) => s.updateLeadStage);
-  const agencyInventory = useMarket((s) => s.agencyInventory);
-  const addAgencyInventory = useMarket((s) => s.addAgencyInventory);
-  const setInventoryStatus = useMarket((s) => s.setInventoryStatus);
-  const agencyDeals = useMarket((s) => s.agencyDeals);
-  const submitLocalDeal = useMarket((s) => s.submitLocalDeal);
-  const payoutRequests = useMarket((s) => s.payoutRequests);
-  const requestPayout = useMarket((s) => s.requestPayout);
-  const defaultRate = useMarket((s) => s.platformSettings.commissionPercent);
-
+  const { user, isPending } = useCurrentUserState();
+  const [state, setState] = useState<AgencyPayload | null>(null);
+  const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"workbench" | "leads" | "inventory" | "payouts" | "apply">(
-    localAgency.status === "approved" ? "workbench" : "apply",
+    "apply",
   );
   const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await getAgencyState();
+      setState(data);
+      if (data.mine?.status === "approved") {
+        setTab((prev) => (prev === "apply" ? "workbench" : prev));
+      }
+    } catch {
+      // Leave previous state if transient
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load, user?.id]);
 
   // Valuation calculator state
   const [valCategory, setValCategory] = useState("electronics");
@@ -94,9 +102,22 @@ export function AgencyPanel() {
 
   // Payout form
   const [payoutAmount, setPayoutAmount] = useState("");
-  const [payoutDest, setPayoutDest] = useState("riya.sen@okicici");
+  const [payoutDest, setPayoutDest] = useState("");
 
-  const effectiveRate = localAgency.commissionRate || defaultRate;
+  const signedIn = Boolean(state?.signedIn);
+  const mine = state?.mine ?? null;
+  const isApproved = mine?.status === "approved";
+  const effectiveRate = mine?.commission_rate ?? state?.defaultCommissionRate ?? 6;
+  const leads = state?.leads ?? [];
+  const inventory = state?.inventory ?? [];
+  const deals = state?.deals ?? [];
+  const payouts = state?.payouts ?? [];
+  const balance = state?.balance ?? { earned: 0, reservedOrPaid: 0, available: 0 };
+
+  const pendingCommissions = deals
+    .filter((d) => d.status === "accepted" || d.status === "submitted")
+    .reduce((sum, d) => sum + d.commission_amount, 0);
+
   const valuation = estimateValuation({
     category: valCategory,
     condition: valCondition,
@@ -104,19 +125,6 @@ export function AgencyPanel() {
     basePrice: Math.max(500, Number(valBase) || 0),
     commissionRate: effectiveRate,
   });
-
-  const completedCommissions = agencyDeals
-    .filter((d) => d.status === "completed")
-    .reduce((sum, d) => sum + d.commissionAmount, 0);
-  const pendingCommissions = agencyDeals
-    .filter((d) => d.status === "accepted" || d.status === "submitted")
-    .reduce((sum, d) => sum + d.commissionAmount, 0);
-  const withdrawnOrPendingPayouts = payoutRequests
-    .filter((p) => p.status !== "rejected")
-    .reduce((sum, p) => sum + p.amount, 0);
-  const availablePayout = Math.max(0, completedCommissions - withdrawnOrPendingPayouts);
-
-  const isApproved = localAgency.status === "approved" || serverData?.mine?.status === "approved";
 
   return (
     <div className="space-y-6">
@@ -129,16 +137,16 @@ export function AgencyPanel() {
                 <Handshake className="size-4" /> Falcon Authorized Partner Network
               </p>
               <span className="text-xs font-semibold text-muted capitalize">
-                Status: <strong className="text-ink">{localAgency.status}</strong> ·{" "}
-                {localAgency.tier}
+                Status: <strong className="text-ink">{mine?.status ?? "Not Applied"}</strong>
+                {mine?.tier ? ` · ${mine.tier}` : ""}
               </span>
             </div>
             <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
               Source, inspect, value, and trade on behalf of Falcon.
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-muted">
-              Manage local seller leads, log standardized device and property inspections, submit
-              buy/sell transactions, and track transparent prototype commissions.
+              Apply for authorization, log field inspections, manage partner inventory, and earn
+              verified commissions once approved by a Super Admin.
             </p>
           </div>
 
@@ -146,8 +154,8 @@ export function AgencyPanel() {
             {(
               [
                 ["workbench", "Valuation & Deals"],
-                ["leads", `Leads (${agencyLeads.length})`],
-                ["inventory", `Inventory (${agencyInventory.length})`],
+                ["leads", `Leads (${leads.length})`],
+                ["inventory", `Inventory (${inventory.length})`],
                 ["payouts", "Commissions & Payouts"],
                 ["apply", "Partner Onboarding"],
               ] as const
@@ -181,10 +189,10 @@ export function AgencyPanel() {
 
       {/* KPI Summary */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard label="Active sourcing leads" value={String(agencyLeads.length)} />
+        <KpiCard label="Active sourcing leads" value={String(leads.length)} />
         <KpiCard
           label="Agency inventory"
-          value={String(agencyInventory.filter((i) => i.status === "in-stock").length)}
+          value={String(inventory.filter((i) => i.status === "in-stock").length)}
           sub="units in stock"
         />
         <KpiCard
@@ -194,57 +202,26 @@ export function AgencyPanel() {
         />
         <KpiCard
           label="Available to withdraw"
-          value={formatInr(availablePayout)}
+          value={formatInr(balance.available)}
           sub="Simulated payouts"
         />
       </div>
 
-      {/* Prototype state switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-brand-soft/60 px-4 py-3 text-xs">
-        <div className="flex items-center gap-2 text-ink">
-          <ShieldCheck className="size-4 shrink-0 text-navy" />
-          <span>
-            <strong>Prototype Partner Mode:</strong> Previewing as{" "}
-            <strong className="capitalize">{localAgency.status}</strong> partner (
-            {localAgency.name}).
-            {user && !user.isDevFallback ? " Connected to live account session." : ""}
-          </span>
+      {!isPending && !loading && !signedIn ? (
+        <div className="rounded-card border border-line bg-surface p-5">
+          <p className="mb-3 text-sm font-semibold text-ink">
+            Sign in with a verified Falcon account to apply as a Partner or access the Workbench.
+          </p>
+          <FalconSignIn />
         </div>
-        <div className="flex gap-2">
-          {localAgency.status !== "approved" ? (
-            <button
-              type="button"
-              onClick={() => {
-                setLocalAgencyStatus("approved");
-                setTab("workbench");
-                toast.success("Prototype partner access activated");
-              }}
-              className="rounded-control bg-navy px-3 py-1.5 font-semibold text-surface"
-            >
-              Simulate Approved Partner
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setLocalAgencyStatus("none");
-                setTab("apply");
-                toast("Switched to new applicant view");
-              }}
-              className="rounded-control border border-line bg-surface px-3 py-1.5 font-semibold text-ink"
-            >
-              Preview Applicant Form
-            </button>
-          )}
-        </div>
-      </div>
+      ) : null}
 
-      {/* TAB 1: WORKBENCH (VALUATION + SUBMIT BUY/SELL DEAL) */}
+      {/* TAB 1: WORKBENCH */}
       {tab === "workbench" ? (
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="space-y-4 rounded-card border border-line bg-surface p-5 lg:col-span-6">
             <h2 className="flex items-center gap-2 text-base font-bold text-ink">
-              <Calculator className="size-4 text-navy" /> Inspection & Valuation Calculator
+              <Calculator className="size-4 text-navy" /> Inspection & Valuation Estimator
             </h2>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Category">
@@ -306,7 +283,7 @@ export function AgencyPanel() {
               </div>
               <div>
                 <p className="text-[11px] font-medium text-muted">
-                  Commission ({effectiveRate}%)
+                  Est. Comm ({effectiveRate}%)
                 </p>
                 <p className="mt-1 font-mono text-base font-bold text-emerald-700 tabular-nums">
                   {formatInr(valuation.partnerCommission)}
@@ -337,8 +314,11 @@ export function AgencyPanel() {
             </h2>
             {!isApproved ? (
               <div className="rounded-control border border-line bg-paper p-4 text-sm text-muted">
-                Partner approval is required before submitting deals. Apply in Partner Onboarding or
-                toggle Simulated Approved Partner above.
+                {mine?.status === "pending"
+                  ? "Your partner application is under Super Admin review. Deal submission unlocks upon approval."
+                  : mine?.status === "suspended"
+                    ? "Your partner account is currently suspended."
+                    : "Approved partner access is required before submitting deals. Apply in Partner Onboarding."}
               </div>
             ) : (
               <form
@@ -347,24 +327,20 @@ export function AgencyPanel() {
                   e.preventDefault();
                   const amount = Number(dealAmount);
                   if (dealTitle.trim().length < 3 || !Number.isFinite(amount) || amount <= 0) {
-                    toast("Enter valid product details and amount");
+                    toast.error("Enter valid product details and amount");
                     return;
                   }
                   setBusy(true);
                   try {
-                    submitLocalDeal({
-                      title: dealTitle.trim(),
-                      direction: dealDirection,
-                      amount,
+                    await submitDeal({
+                      data: { title: dealTitle.trim(), direction: dealDirection, amount },
                     });
-                    if (user && !user.isDevFallback && serverData?.mine?.status === "approved") {
-                      await submitDeal({
-                        data: { title: dealTitle.trim(), direction: dealDirection, amount },
-                      });
-                    }
                     setDealTitle("");
                     setDealAmount("");
+                    await load();
                     toast.success("Opportunity submitted for Falcon review");
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : "Failed to submit deal");
                   } finally {
                     setBusy(false);
                   }
@@ -417,422 +393,526 @@ export function AgencyPanel() {
 
             <div className="border-t border-line pt-4">
               <h3 className="mb-2.5 text-xs font-semibold text-muted">Recent deal submissions</h3>
-              <div className="space-y-2">
-                {agencyDeals.map((d) => (
-                  <div
-                    key={d.id}
-                    className="flex items-center justify-between gap-3 rounded-control border border-line bg-paper px-3.5 py-2.5 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-ink">{d.title}</p>
-                      <p className="text-muted">
-                        {d.direction.toUpperCase()} ·{" "}
-                        <span className="font-mono tabular-nums">{formatInr(d.amount)}</span> · Comm{" "}
-                        <span className="font-mono tabular-nums">
-                          {formatInr(d.commissionAmount)}
-                        </span>
-                      </p>
-                    </div>
-                    <span
-                      className={cn(
-                        "shrink-0 font-semibold capitalize",
-                        d.status === "completed"
-                          ? "text-emerald-700"
-                          : d.status === "accepted"
-                            ? "text-navy"
-                            : d.status === "declined"
-                              ? "text-red-700"
-                              : "text-amber-700",
-                      )}
+              {deals.length === 0 ? (
+                <p className="text-xs text-muted">No deal submissions yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {deals.map((d) => (
+                    <div
+                      key={d.id}
+                      className="flex items-center justify-between gap-3 rounded-control border border-line bg-paper px-3.5 py-2.5 text-xs"
                     >
-                      {d.status}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {/* TAB 2: SOURCING LEADS & INSPECTION PIPELINE */}
-      {tab === "leads" ? (
-        <div className="grid gap-6 lg:grid-cols-12">
-          <form
-            className="space-y-3 rounded-card border border-line bg-surface p-5 lg:col-span-4 lg:self-start"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const asking = Number(leadAsking) || 10000;
-              addAgencyLead({
-                sellerName: leadSeller.trim(),
-                itemTitle: leadTitle.trim(),
-                category: "electronics",
-                city: leadCity,
-                askingPrice: asking,
-                estimatedResale: Math.round(asking * 1.18),
-                stage: "sourced",
-                inspectionNotes: leadNotes.trim() || "Initial sourcing lead logged.",
-              });
-              setLeadSeller("");
-              setLeadTitle("");
-              setLeadAsking("");
-              setLeadNotes("");
-              toast.success("Lead added to pipeline");
-            }}
-          >
-            <h2 className="flex items-center gap-2 text-base font-bold text-ink">
-              <Plus className="size-4 text-navy" /> Log sourcing lead
-            </h2>
-            <Field label="Seller name">
-              <input
-                value={leadSeller}
-                onChange={(e) => setLeadSeller(e.target.value)}
-                className={fieldClass}
-                required
-              />
-            </Field>
-            <Field label="Item / asset">
-              <input
-                value={leadTitle}
-                onChange={(e) => setLeadTitle(e.target.value)}
-                className={fieldClass}
-                placeholder="e.g. Canon EOS R6 Body"
-                required
-              />
-            </Field>
-            <div className="grid grid-cols-2 gap-2.5">
-              <Field label="City">
-                <select
-                  value={leadCity}
-                  onChange={(e) => setLeadCity(e.target.value)}
-                  className={fieldClass}
-                >
-                  {CITIES.map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Seller ask (₹)">
-                <input
-                  inputMode="numeric"
-                  value={leadAsking}
-                  onChange={(e) => setLeadAsking(e.target.value.replace(/[^\d]/g, ""))}
-                  className={fieldClass}
-                  required
-                />
-              </Field>
-            </div>
-            <Field label="Inspection notes">
-              <textarea
-                value={leadNotes}
-                onChange={(e) => setLeadNotes(e.target.value)}
-                className={cn(fieldClass, "h-20 resize-none py-2")}
-              />
-            </Field>
-            <button
-              type="submit"
-              className={cn(
-                press,
-                "h-11 w-full rounded-control bg-navy text-sm font-semibold text-surface",
-              )}
-            >
-              Add lead
-            </button>
-          </form>
-
-          <div className="space-y-3 lg:col-span-8">
-            {agencyLeads.map((lead) => {
-              const stages: AgencyLead["stage"][] = [
-                "sourced",
-                "inspected",
-                "valued",
-                "acquired",
-                "listed",
-              ];
-              return (
-                <div
-                  key={lead.id}
-                  className="rounded-card border border-line bg-surface p-4"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <p className="text-xs text-muted">
-                        {lead.sellerName} · {lead.city} · {postedAgo(lead.createdAt)}
-                      </p>
-                      <h3 className="mt-0.5 text-base font-bold text-ink">{lead.itemTitle}</h3>
-                    </div>
-                    <div className="text-right font-mono text-xs tabular-nums">
-                      <p className="text-muted">Ask: {formatInr(lead.askingPrice)}</p>
-                      <p className="font-bold text-navy">
-                        Est. Resale: {formatInr(lead.estimatedResale)}
-                      </p>
-                    </div>
-                  </div>
-                  <p className="mt-2 text-xs text-muted">{lead.inspectionNotes}</p>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {stages.map((stage) => (
-                      <button
-                        key={stage}
-                        type="button"
-                        onClick={() => {
-                          updateLeadStage(lead.id, stage);
-                          toast(`Lead moved to ${stage}`);
-                        }}
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-ink">{d.title}</p>
+                        <p className="text-muted">
+                          {d.direction.toUpperCase()} ·{" "}
+                          <span className="font-mono tabular-nums">{formatInr(d.amount)}</span> ·
+                          Comm ({d.commission_rate}%){" "}
+                          <span className="font-mono tabular-nums">
+                            {formatInr(d.commission_amount)}
+                          </span>
+                        </p>
+                      </div>
+                      <span
                         className={cn(
-                          "h-8 rounded-control px-2.5 text-[11px] font-semibold capitalize transition-colors",
-                          lead.stage === stage
-                            ? "bg-navy text-surface"
-                            : "border border-line bg-paper text-muted hover:text-ink",
+                          "shrink-0 font-semibold capitalize",
+                          d.status === "completed"
+                            ? "text-emerald-700"
+                            : d.status === "accepted"
+                              ? "text-navy"
+                              : d.status === "declined"
+                                ? "text-red-700"
+                                : "text-amber-700",
                         )}
                       >
-                        {stage}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
-
-      {/* TAB 3: INVENTORY */}
-      {tab === "inventory" ? (
-        <div className="grid gap-6 lg:grid-cols-12">
-          <form
-            className="space-y-3 rounded-card border border-line bg-surface p-5 lg:col-span-4 lg:self-start"
-            onSubmit={(e) => {
-              e.preventDefault();
-              addAgencyInventory({
-                title: invTitle.trim(),
-                category: invCategory,
-                city: localAgency.city || "Mumbai",
-                acquiredCost: Number(invCost) || 15000,
-                listPrice: Number(invList) || 19500,
-                grade: invGrade,
-                status: "in-stock",
-              });
-              setInvTitle("");
-              setInvCost("");
-              setInvList("");
-              toast.success("Inventory item recorded");
-            }}
-          >
-            <h2 className="flex items-center gap-2 text-base font-bold text-ink">
-              <Package className="size-4 text-navy" /> Add verified inventory
-            </h2>
-            <Field label="Product title">
-              <input
-                value={invTitle}
-                onChange={(e) => setInvTitle(e.target.value)}
-                className={fieldClass}
-                required
-              />
-            </Field>
-            <div className="grid grid-cols-2 gap-2.5">
-              <Field label="Category">
-                <select
-                  value={invCategory}
-                  onChange={(e) => setInvCategory(e.target.value)}
-                  className={fieldClass}
-                >
-                  {CATEGORIES.filter((c) => c.slug !== "jobs").map((c) => (
-                    <option key={c.slug} value={c.slug}>
-                      {c.label}
-                    </option>
+                        {d.status}
+                      </span>
+                    </div>
                   ))}
-                </select>
-              </Field>
-              <Field label="Inspection grade">
-                <select
-                  value={invGrade}
-                  onChange={(e) => setInvGrade(e.target.value as "A+" | "A" | "B")}
-                  className={fieldClass}
-                >
-                  <option value="A+">Grade A+</option>
-                  <option value="A">Grade A</option>
-                  <option value="B">Grade B</option>
-                </select>
-              </Field>
-            </div>
-            <div className="grid grid-cols-2 gap-2.5">
-              <Field label="Acquired cost (₹)">
-                <input
-                  inputMode="numeric"
-                  value={invCost}
-                  onChange={(e) => setInvCost(e.target.value.replace(/[^\d]/g, ""))}
-                  className={fieldClass}
-                  required
-                />
-              </Field>
-              <Field label="Target list (₹)">
-                <input
-                  inputMode="numeric"
-                  value={invList}
-                  onChange={(e) => setInvList(e.target.value.replace(/[^\d]/g, ""))}
-                  className={fieldClass}
-                  required
-                />
-              </Field>
-            </div>
-            <button
-              type="submit"
-              className={cn(
-                press,
-                "h-11 w-full rounded-control bg-navy text-sm font-semibold text-surface",
+                </div>
               )}
-            >
-              Add to inventory
-            </button>
-          </form>
-
-          <div className="overflow-x-auto rounded-card border border-line bg-surface lg:col-span-8">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-line bg-paper text-muted">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">Item</th>
-                  <th className="px-4 py-3 font-semibold">Grade</th>
-                  <th className="px-4 py-3 font-semibold text-right">Acquired</th>
-                  <th className="px-4 py-3 font-semibold text-right">List Price</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {agencyInventory.map((item) => (
-                  <tr key={item.id} className="hover:bg-paper/60">
-                    <td className="px-4 py-3">
-                      <p className="font-semibold text-ink">{item.title}</p>
-                      <p className="text-[11px] text-muted">{item.city}</p>
-                    </td>
-                    <td className="px-4 py-3 font-mono font-semibold">{item.grade}</td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums">
-                      {formatInr(item.acquiredCost)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono font-semibold text-navy tabular-nums">
-                      {formatInr(item.listPrice)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <select
-                        value={item.status}
-                        onChange={(e) =>
-                          setInventoryStatus(item.id, e.target.value as typeof item.status)
-                        }
-                        className="h-8 rounded-control border border-line bg-paper px-2 text-xs font-semibold"
-                      >
-                        <option value="in-stock">In stock</option>
-                        <option value="reserved">Reserved</option>
-                        <option value="sold">Sold</option>
-                      </select>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            </div>
           </div>
         </div>
       ) : null}
 
-      {/* TAB 4: COMMISSIONS & SIMULATED PAYOUTS */}
-      {tab === "payouts" ? (
-        <div className="grid gap-6 lg:grid-cols-12">
-          <div className="space-y-4 rounded-card border border-line bg-surface p-5 lg:col-span-5">
-            <h2 className="flex items-center gap-2 text-base font-bold text-ink">
-              <IndianRupee className="size-4 text-navy" /> Request Simulated Payout
-            </h2>
-            <div className="rounded-control border border-line bg-paper p-4">
-              <p className="text-xs text-muted">Available commission balance</p>
-              <p className="mt-1 font-mono text-2xl font-bold text-navy tabular-nums">
-                {formatInr(availablePayout)}
-              </p>
-              <p className="mt-1 text-[11px] text-muted">
-                Transparent prototype simulation — no real bank settlement occurs.
-              </p>
-            </div>
+      {/* TAB 2: LEADS */}
+      {tab === "leads" ? (
+        !isApproved ? (
+          <div className="rounded-card border border-line bg-surface p-6 text-sm text-muted">
+            Approved Falcon Partner authorization is required to manage sourcing leads.
+          </div>
+        ) : (
+          <div className="grid gap-6 lg:grid-cols-12">
             <form
-              className="space-y-3"
-              onSubmit={(e) => {
+              className="space-y-3 rounded-card border border-line bg-surface p-5 lg:col-span-4 lg:self-start"
+              onSubmit={async (e) => {
                 e.preventDefault();
-                const amt = Number(payoutAmount);
-                if (!Number.isFinite(amt) || amt <= 0) {
-                  toast("Enter payout amount");
+                const asking = Number(leadAsking);
+                if (!Number.isFinite(asking) || asking <= 0) {
+                  toast.error("Enter a valid asking price");
                   return;
                 }
-                if (amt > availablePayout) {
-                  toast("Amount exceeds available balance");
-                  return;
+                setBusy(true);
+                try {
+                  await addAgencyLead({
+                    data: {
+                      sellerName: leadSeller.trim(),
+                      itemTitle: leadTitle.trim(),
+                      category: "electronics",
+                      city: leadCity,
+                      askingPrice: asking,
+                      estimatedResale: Math.round(asking * 1.18),
+                      inspectionNotes: leadNotes.trim() || "Initial sourcing lead logged.",
+                    },
+                  });
+                  setLeadSeller("");
+                  setLeadTitle("");
+                  setLeadAsking("");
+                  setLeadNotes("");
+                  await load();
+                  toast.success("Lead saved");
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Failed to save lead");
+                } finally {
+                  setBusy(false);
                 }
-                requestPayout(amt, `${payoutDest} (Simulated)`);
-                setPayoutAmount("");
-                toast.success("Simulated payout request sent to Super Admin");
               }}
             >
-              <Field label="Amount to withdraw (₹)">
+              <h2 className="flex items-center gap-2 text-base font-bold text-ink">
+                <Plus className="size-4 text-navy" /> Log sourcing lead
+              </h2>
+              <Field label="Seller name">
                 <input
-                  inputMode="numeric"
-                  value={payoutAmount}
-                  onChange={(e) => setPayoutAmount(e.target.value.replace(/[^\d]/g, ""))}
-                  placeholder={String(availablePayout || 1000)}
+                  value={leadSeller}
+                  onChange={(e) => setLeadSeller(e.target.value)}
                   className={fieldClass}
                   required
+                  minLength={2}
                 />
               </Field>
-              <Field label="UPI ID or Bank Reference">
+              <Field label="Item / asset">
                 <input
-                  value={payoutDest}
-                  onChange={(e) => setPayoutDest(e.target.value)}
+                  value={leadTitle}
+                  onChange={(e) => setLeadTitle(e.target.value)}
                   className={fieldClass}
+                  placeholder="e.g. Canon EOS R6 Body"
                   required
+                  minLength={3}
+                />
+              </Field>
+              <div className="grid grid-cols-2 gap-2.5">
+                <Field label="City">
+                  <select
+                    value={leadCity}
+                    onChange={(e) => setLeadCity(e.target.value)}
+                    className={fieldClass}
+                  >
+                    {CITIES.map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Seller ask (₹)">
+                  <input
+                    inputMode="numeric"
+                    value={leadAsking}
+                    onChange={(e) => setLeadAsking(e.target.value.replace(/[^\d]/g, ""))}
+                    className={fieldClass}
+                    required
+                  />
+                </Field>
+              </div>
+              <Field label="Inspection notes">
+                <textarea
+                  value={leadNotes}
+                  onChange={(e) => setLeadNotes(e.target.value)}
+                  className={cn(fieldClass, "h-20 resize-none py-2")}
                 />
               </Field>
               <button
                 type="submit"
-                disabled={availablePayout <= 0}
+                disabled={busy}
                 className={cn(
                   press,
                   "h-11 w-full rounded-control bg-navy text-sm font-semibold text-surface",
                 )}
               >
-                Submit payout request
+                Add lead
               </button>
             </form>
-          </div>
 
-          <div className="space-y-3 rounded-card border border-line bg-surface p-5 lg:col-span-7">
-            <h2 className="text-base font-bold text-ink">Commission & Payout Ledger</h2>
-            <div className="space-y-2">
-              {payoutRequests.map((p) => (
-                <div
-                  key={p.id}
-                  className="flex items-center justify-between gap-3 rounded-control border border-line bg-paper px-4 py-3 text-xs"
-                >
-                  <div>
-                    <p className="font-semibold text-ink">{p.upiOrBank}</p>
-                    <p className="text-muted">
-                      {p.partnerName} · {postedAgo(p.createdAt)}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-mono text-sm font-bold text-ink tabular-nums">
-                      {formatInr(p.amount)}
-                    </p>
-                    <p
-                      className={cn(
-                        "font-semibold capitalize",
-                        p.status === "simulated-paid"
-                          ? "text-emerald-700"
-                          : p.status === "rejected"
-                            ? "text-red-700"
-                            : "text-amber-700",
-                      )}
-                    >
-                      {p.status.replace("-", " ")}
-                    </p>
-                  </div>
+            <div className="space-y-3 lg:col-span-8">
+              {leads.length === 0 ? (
+                <div className="rounded-card border border-line bg-surface p-6 text-sm text-muted">
+                  No sourcing leads recorded yet.
                 </div>
-              ))}
+              ) : (
+                leads.map((lead) => {
+                  const stages: AgencyLead["stage"][] = [
+                    "sourced",
+                    "inspected",
+                    "valued",
+                    "acquired",
+                    "listed",
+                  ];
+                  return (
+                    <div
+                      key={lead.id}
+                      className="rounded-card border border-line bg-surface p-4"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <p className="text-xs text-muted">
+                            {lead.seller_name} · {lead.city} · {formatIsoAgo(lead.created_at)}
+                          </p>
+                          <h3 className="mt-0.5 text-base font-bold text-ink">{lead.item_title}</h3>
+                        </div>
+                        <div className="text-right font-mono text-xs tabular-nums">
+                          <p className="text-muted">Ask: {formatInr(lead.asking_price)}</p>
+                          <p className="font-bold text-navy">
+                            Est. Resale: {formatInr(lead.estimated_resale)}
+                          </p>
+                        </div>
+                      </div>
+                      <p className="mt-2 text-xs text-muted">{lead.inspection_notes}</p>
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {stages.map((stage) => (
+                          <button
+                            key={stage}
+                            type="button"
+                            disabled={busy}
+                            onClick={async () => {
+                              setBusy(true);
+                              try {
+                                await updateAgencyLeadStage({ data: { id: lead.id, stage } });
+                                await load();
+                                toast(`Lead moved to ${stage}`);
+                              } catch (err) {
+                                toast.error(err instanceof Error ? err.message : "Failed to update stage");
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                            className={cn(
+                              "h-8 rounded-control px-2.5 text-[11px] font-semibold capitalize transition-colors",
+                              lead.stage === stage
+                                ? "bg-navy text-surface"
+                                : "border border-line bg-paper text-muted hover:text-ink",
+                            )}
+                          >
+                            {stage}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
-        </div>
+        )
+      ) : null}
+
+      {/* TAB 3: INVENTORY */}
+      {tab === "inventory" ? (
+        !isApproved ? (
+          <div className="rounded-card border border-line bg-surface p-6 text-sm text-muted">
+            Approved Falcon Partner authorization is required to manage agency inventory.
+          </div>
+        ) : (
+          <div className="grid gap-6 lg:grid-cols-12">
+            <form
+              className="space-y-3 rounded-card border border-line bg-surface p-5 lg:col-span-4 lg:self-start"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setBusy(true);
+                try {
+                  await addAgencyInventory({
+                    data: {
+                      title: invTitle.trim(),
+                      category: invCategory,
+                      city: mine?.city || "Mumbai",
+                      acquiredCost: Number(invCost) || 15000,
+                      listPrice: Number(invList) || 19500,
+                      grade: invGrade,
+                    },
+                  });
+                  setInvTitle("");
+                  setInvCost("");
+                  setInvList("");
+                  await load();
+                  toast.success("Inventory item recorded");
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Failed to add inventory");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              <h2 className="flex items-center gap-2 text-base font-bold text-ink">
+                <Package className="size-4 text-navy" /> Add verified inventory
+              </h2>
+              <Field label="Product title">
+                <input
+                  value={invTitle}
+                  onChange={(e) => setInvTitle(e.target.value)}
+                  className={fieldClass}
+                  required
+                  minLength={3}
+                />
+              </Field>
+              <div className="grid grid-cols-2 gap-2.5">
+                <Field label="Category">
+                  <select
+                    value={invCategory}
+                    onChange={(e) => setInvCategory(e.target.value)}
+                    className={fieldClass}
+                  >
+                    {CATEGORIES.filter((c) => c.slug !== "jobs").map((c) => (
+                      <option key={c.slug} value={c.slug}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Inspection grade">
+                  <select
+                    value={invGrade}
+                    onChange={(e) => setInvGrade(e.target.value as "A+" | "A" | "B")}
+                    className={fieldClass}
+                  >
+                    <option value="A+">Grade A+</option>
+                    <option value="A">Grade A</option>
+                    <option value="B">Grade B</option>
+                  </select>
+                </Field>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <Field label="Acquired cost (₹)">
+                  <input
+                    inputMode="numeric"
+                    value={invCost}
+                    onChange={(e) => setInvCost(e.target.value.replace(/[^\d]/g, ""))}
+                    className={fieldClass}
+                    required
+                  />
+                </Field>
+                <Field label="Target list (₹)">
+                  <input
+                    inputMode="numeric"
+                    value={invList}
+                    onChange={(e) => setInvList(e.target.value.replace(/[^\d]/g, ""))}
+                    className={fieldClass}
+                    required
+                  />
+                </Field>
+              </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className={cn(
+                  press,
+                  "h-11 w-full rounded-control bg-navy text-sm font-semibold text-surface",
+                )}
+              >
+                Add to inventory
+              </button>
+            </form>
+
+            <div className="overflow-x-auto rounded-card border border-line bg-surface lg:col-span-8">
+              {inventory.length === 0 ? (
+                <p className="p-6 text-sm text-muted">No agency inventory items recorded yet.</p>
+              ) : (
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-line bg-paper text-muted">
+                    <tr>
+                      <th className="px-4 py-3 font-semibold">Item</th>
+                      <th className="px-4 py-3 font-semibold">Grade</th>
+                      <th className="px-4 py-3 font-semibold text-right">Acquired</th>
+                      <th className="px-4 py-3 font-semibold text-right">List Price</th>
+                      <th className="px-4 py-3 font-semibold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {inventory.map((item) => (
+                      <tr key={item.id} className="hover:bg-paper/60">
+                        <td className="px-4 py-3">
+                          <p className="font-semibold text-ink">{item.title}</p>
+                          <p className="text-[11px] text-muted">{item.city}</p>
+                        </td>
+                        <td className="px-4 py-3 font-mono font-semibold">{item.grade}</td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums">
+                          {formatInr(item.acquired_cost)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono font-semibold text-navy tabular-nums">
+                          {formatInr(item.list_price)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <select
+                            value={item.status}
+                            disabled={busy}
+                            onChange={async (e) => {
+                              setBusy(true);
+                              try {
+                                await updateAgencyInventoryStatus({
+                                  data: {
+                                    id: item.id,
+                                    status: e.target.value as typeof item.status,
+                                  },
+                                });
+                                await load();
+                              } catch (err) {
+                                toast.error(err instanceof Error ? err.message : "Failed to update");
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                            className="h-8 rounded-control border border-line bg-paper px-2 text-xs font-semibold"
+                          >
+                            <option value="in-stock">In stock</option>
+                            <option value="reserved">Reserved</option>
+                            <option value="sold">Sold</option>
+                          </select>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        )
+      ) : null}
+
+      {/* TAB 4: PAYOUTS */}
+      {tab === "payouts" ? (
+        !isApproved ? (
+          <div className="rounded-card border border-line bg-surface p-6 text-sm text-muted">
+            Approved Falcon Partner authorization is required to request commission payouts.
+          </div>
+        ) : (
+          <div className="grid gap-6 lg:grid-cols-12">
+            <div className="space-y-4 rounded-card border border-line bg-surface p-5 lg:col-span-5">
+              <h2 className="flex items-center gap-2 text-base font-bold text-ink">
+                <IndianRupee className="size-4 text-navy" /> Request Simulated Payout
+              </h2>
+              <div className="rounded-control border border-line bg-paper p-4">
+                <p className="text-xs text-muted">Available verified balance</p>
+                <p className="mt-1 font-mono text-2xl font-bold text-navy tabular-nums">
+                  {formatInr(balance.available)}
+                </p>
+                <p className="mt-1 text-[11px] text-muted">
+                  Simulated payout workflow — no real bank settlement occurs until live payout
+                  infrastructure is configured.
+                </p>
+              </div>
+              <form
+                className="space-y-3"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const amt = Number(payoutAmount);
+                  if (!Number.isFinite(amt) || amt <= 0) {
+                    toast.error("Enter payout amount");
+                    return;
+                  }
+                  if (amt > balance.available) {
+                    toast.error("Amount exceeds available balance");
+                    return;
+                  }
+                  setBusy(true);
+                  try {
+                    await requestAgencyPayout({
+                      data: {
+                        amount: amt,
+                        upiOrBank: payoutDest.trim(),
+                        idempotencyKey: crypto.randomUUID(),
+                      },
+                    });
+                    setPayoutAmount("");
+                    await load();
+                    toast.success("Simulated payout request sent to Super Admin");
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : "Payout request failed");
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                <Field label="Amount to withdraw (₹)">
+                  <input
+                    inputMode="numeric"
+                    value={payoutAmount}
+                    onChange={(e) => setPayoutAmount(e.target.value.replace(/[^\d]/g, ""))}
+                    placeholder={String(balance.available || 1000)}
+                    className={fieldClass}
+                    required
+                  />
+                </Field>
+                <Field label="UPI ID or Bank Reference">
+                  <input
+                    value={payoutDest}
+                    onChange={(e) => setPayoutDest(e.target.value)}
+                    placeholder="name@bank or IFSC/Acct reference"
+                    className={fieldClass}
+                    required
+                    minLength={4}
+                  />
+                </Field>
+                <button
+                  type="submit"
+                  disabled={busy || balance.available <= 0}
+                  className={cn(
+                    press,
+                    "h-11 w-full rounded-control bg-navy text-sm font-semibold text-surface disabled:opacity-50",
+                  )}
+                >
+                  Submit payout request
+                </button>
+              </form>
+            </div>
+
+            <div className="space-y-3 rounded-card border border-line bg-surface p-5 lg:col-span-7">
+              <h2 className="text-base font-bold text-ink">Commission & Payout Ledger</h2>
+              {payouts.length === 0 ? (
+                <p className="text-sm text-muted">No payout requests submitted yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {payouts.map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex items-center justify-between gap-3 rounded-control border border-line bg-paper px-4 py-3 text-xs"
+                    >
+                      <div>
+                        <p className="font-semibold text-ink">{p.upi_or_bank}</p>
+                        <p className="text-muted">
+                          {p.partner_name} · {formatIsoAgo(p.created_at)}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-mono text-sm font-bold text-ink tabular-nums">
+                          {formatInr(p.amount)}
+                        </p>
+                        <p
+                          className={cn(
+                            "font-semibold capitalize",
+                            p.status === "simulated-paid"
+                              ? "text-emerald-700"
+                              : p.status === "rejected"
+                                ? "text-red-700"
+                                : "text-amber-700",
+                          )}
+                        >
+                          {p.status.replace("-", " ")}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )
       ) : null}
 
       {/* TAB 5: AUTHORIZED PARTNER APPLICATION */}
@@ -854,104 +934,121 @@ export function AgencyPanel() {
               <li className="flex gap-2.5">
                 <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-navy" />
                 <span>
-                  Inspect assets, propose Falcon buy/sell deals, and earn {defaultRate}% commission on
-                  completed trades.
+                  Inspect assets, propose Falcon buy/sell deals, and earn {effectiveRate}% commission
+                  on completed trades.
                 </span>
               </li>
             </ol>
-            {!user || user.isDevFallback ? (
-              <div className="border-t border-line pt-4">
-                <p className="mb-2 text-xs font-semibold text-muted">
-                  Optional: sign in to sync your application with the server database
-                </p>
-                <FalconSignIn />
-              </div>
-            ) : null}
           </div>
 
-          <form
-            className="space-y-3.5 rounded-card border border-line bg-surface p-5 lg:col-span-7"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              const payload = {
-                name: String(f.get("name")),
-                phone: String(f.get("phone")),
-                city: String(f.get("city")),
-                experience: String(f.get("experience")),
-              };
-              setBusy(true);
-              try {
-                applyLocalAgency(payload);
-                if (user && !user.isDevFallback) {
-                  await applyAgency({ data: { ...payload, consent: true } });
-                }
-                toast.success("Partner application submitted (pending review)");
-              } catch {
-                toast.success("Prototype partner application recorded");
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            <h2 className="text-base font-bold text-ink">Apply to become a Falcon Partner</h2>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Full name">
-                <input
-                  className={fieldClass}
-                  name="name"
-                  defaultValue={user?.displayName ?? localAgency.name}
-                  required
-                  minLength={2}
-                  maxLength={80}
-                />
-              </Field>
-              <Field label="Phone number">
-                <input
-                  className={fieldClass}
-                  name="phone"
-                  type="tel"
-                  defaultValue={localAgency.phone}
-                  required
-                />
-              </Field>
-            </div>
-            <Field label="City / primary service area">
-              <input
-                className={fieldClass}
-                name="city"
-                defaultValue={localAgency.city}
-                required
-                minLength={2}
-              />
-            </Field>
-            <Field label="Sourcing & inspection experience">
-              <textarea
-                className={cn(fieldClass, "h-24 resize-none py-2.5")}
-                name="experience"
-                defaultValue={localAgency.experience}
-                required
-                minLength={10}
-              />
-            </Field>
-            <label className="flex items-start gap-2 text-xs text-muted">
-              <input type="checkbox" required defaultChecked className="mt-0.5 accent-navy" />
-              <span>
-                I acknowledge that partner onboarding is subject to verification and prototype
-                payouts are simulated.
-              </span>
-            </label>
-            <button
-              type="submit"
-              disabled={busy}
-              className={cn(
-                press,
-                "h-11 rounded-control bg-navy px-6 text-sm font-semibold text-surface",
-              )}
-            >
-              Submit partner application
-            </button>
-          </form>
+          <div className="rounded-card border border-line bg-surface p-5 lg:col-span-7">
+            {mine && mine.status !== "rejected" ? (
+              <div className="space-y-2">
+                <h2 className="text-base font-bold text-ink">Your Partner Application</h2>
+                <p className="text-sm text-muted">
+                  Status: <strong className="capitalize text-ink">{mine.status}</strong> · Tier:{" "}
+                  <strong className="text-ink">{mine.tier}</strong> · Commission:{" "}
+                  <strong className="font-mono text-ink">{mine.commission_rate}%</strong>
+                </p>
+                <p className="text-xs text-muted">
+                  {mine.name} ({mine.phone}) · {mine.city}
+                </p>
+                <p className="text-xs text-muted">{mine.experience}</p>
+              </div>
+            ) : (
+              <form
+                className="space-y-3.5"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!signedIn) {
+                    toast.error("Sign in first to apply");
+                    return;
+                  }
+                  const f = new FormData(e.currentTarget);
+                  const payload = {
+                    name: String(f.get("name") || "").trim(),
+                    phone: String(f.get("phone") || "").trim(),
+                    city: String(f.get("city") || "").trim(),
+                    experience: String(f.get("experience") || "").trim(),
+                    consent: true as const,
+                  };
+                  setBusy(true);
+                  try {
+                    await applyAgency({ data: payload });
+                    await load();
+                    toast.success("Partner application submitted (pending Admin review)");
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : "Failed to submit application");
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                <h2 className="text-base font-bold text-ink">
+                  {mine?.status === "rejected"
+                    ? "Re-apply to become a Falcon Partner"
+                    : "Apply to become a Falcon Partner"}
+                </h2>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Full name">
+                    <input
+                      className={fieldClass}
+                      name="name"
+                      defaultValue={user?.displayName ?? mine?.name ?? ""}
+                      required
+                      minLength={2}
+                      maxLength={80}
+                    />
+                  </Field>
+                  <Field label="Phone number">
+                    <input
+                      className={fieldClass}
+                      name="phone"
+                      type="tel"
+                      defaultValue={mine?.phone ?? ""}
+                      placeholder="+91 98..."
+                      required
+                    />
+                  </Field>
+                </div>
+                <Field label="City / primary service area">
+                  <input
+                    className={fieldClass}
+                    name="city"
+                    defaultValue={mine?.city ?? ""}
+                    required
+                    minLength={2}
+                  />
+                </Field>
+                <Field label="Sourcing & inspection experience">
+                  <textarea
+                    className={cn(fieldClass, "h-24 resize-none py-2.5")}
+                    name="experience"
+                    defaultValue={mine?.experience ?? ""}
+                    required
+                    minLength={10}
+                  />
+                </Field>
+                <label className="flex items-start gap-2 text-xs text-muted">
+                  <input type="checkbox" required className="mt-0.5 accent-navy" />
+                  <span>
+                    I acknowledge that partner onboarding requires Super Admin approval and
+                    payouts are currently simulated.
+                  </span>
+                </label>
+                <button
+                  type="submit"
+                  disabled={busy || !signedIn}
+                  className={cn(
+                    press,
+                    "h-11 rounded-control bg-navy px-6 text-sm font-semibold text-surface disabled:opacity-50",
+                  )}
+                >
+                  Submit partner application
+                </button>
+              </form>
+            )}
+          </div>
         </div>
       ) : null}
     </div>

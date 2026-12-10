@@ -2,9 +2,8 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import {
   Building2,
   Calendar,
-  CheckCircle2,
-  Compass,
   Heart,
+  ImagePlus,
   Map as MapIcon,
   MapPin,
   Plus,
@@ -14,19 +13,28 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { OsmDiscoveryMap, OsmLocationPicker } from "@/components/osm-map";
 import { Avatar, EmptyState, Field, ScreenHeader, fieldClass, press } from "@/components/widgets";
 import {
   ALL_CITY,
-  BROKERS,
   CITIES,
+  coordsForCity,
   formatPropertyPrice,
   queryProperties,
   type Furnishing,
+  type LandSubtype,
+  type OwnershipType,
   type Property,
   type PropertyIntent,
   type PropertyType,
 } from "@/lib/market/catalog";
 import { MEDIA } from "@/lib/market/media";
+import { filesToPhotos } from "@/lib/market/photos";
+import {
+  createPropertyServer,
+  toggleSavePropertyServer,
+  updateSiteVisitStatusServer,
+} from "@/lib/market/realestate-api";
 import { useMarket } from "@/lib/market/store";
 import { cn } from "@/lib/utils";
 
@@ -35,10 +43,10 @@ export const Route = createFileRoute("/real-estate")({ component: RealEstatePage
 function RealEstatePage() {
   const properties = useMarket((s) => s.properties);
   const savedProperties = useMarket((s) => s.savedProperties);
-  const toggleSavedProperty = useMarket((s) => s.toggleSavedProperty);
   const siteVisits = useMarket((s) => s.siteVisits);
-  const updateSiteVisitStatus = useMarket((s) => s.updateSiteVisitStatus);
-  const addProperty = useMarket((s) => s.addProperty);
+  const viewer = useMarket((s) => s.viewer);
+  const profile = useMarket((s) => s.profile);
+  const refreshProperties = useMarket((s) => s.refreshProperties);
   const city = useMarket((s) => s.city);
   const setLocationOpen = useMarket((s) => s.setLocationOpen);
 
@@ -47,26 +55,65 @@ function RealEstatePage() {
   const [q, setQ] = useState("");
   const [intent, setIntent] = useState<PropertyIntent | "">("");
   const [propType, setPropType] = useState<PropertyType | "">("");
+  const [landSubtype, setLandSubtype] = useState<LandSubtype | "">("");
   const [furnishing, setFurnishing] = useState<Furnishing | "">("");
   const [minBeds, setMinBeds] = useState<number | null>(null);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
-  const [selectedId, setSelectedId] = useState<string>(properties[0]?.id ?? "");
+  const [selectedId, setSelectedId] = useState<string>("");
   const [postOpen, setPostOpen] = useState(false);
 
   const filtered = queryProperties(properties, {
     q,
     intent,
     type: propType,
+    landSubtype: propType === "land" ? landSubtype : "",
     city: city === ALL_CITY ? undefined : city,
     furnishing,
     minBeds,
     verifiedOnly,
   });
 
-  // Fallback to all cities on map if current city filter has 0 properties
-  const mapItems = filtered.length ? filtered : queryProperties(properties, { intent, type: propType });
+  const mapItems = filtered.length ? filtered : properties;
   const selectedProp =
-    mapItems.find((p) => p.id === selectedId) ?? mapItems[0] ?? properties[0];
+    mapItems.find((p) => p.id === selectedId) ?? mapItems[0];
+
+  // Aggregate live broker/owner directory directly from published properties
+  const brokerGroups = Array.from(
+    properties.reduce((map, prop) => {
+      const key = `${prop.brokerName}::${prop.brokerPhone}`;
+      const existing = map.get(key);
+      if (existing) {
+        existing.count += 1;
+        existing.verified = existing.verified || prop.verified;
+      } else {
+        map.set(key, {
+          key,
+          name: prop.brokerName,
+          phone: prop.brokerPhone,
+          agency: prop.brokerAgency || "Independent Lister",
+          city: prop.city,
+          reraId: prop.reraId,
+          verified: prop.verified,
+          count: 1,
+        });
+      }
+      return map;
+    }, new Map<string, { key: string; name: string; phone: string; agency: string; city: string; reraId: string; verified: boolean; count: number }>()),
+  ).map(([, value]) => value);
+
+  const handleToggleSave = async (id: string) => {
+    if (!viewer.userId) {
+      toast.error("Sign in from Account to save properties");
+      return;
+    }
+    try {
+      const res = await toggleSavePropertyServer({ data: { propertyId: id } });
+      await refreshProperties();
+      toast(res.saved ? "Saved property" : "Removed from saved properties");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not update saved property");
+    }
+  };
 
   return (
     <div className="min-h-full">
@@ -86,18 +133,17 @@ function RealEstatePage() {
       </div>
 
       <div className="mx-auto max-w-7xl space-y-6 px-4 py-5 md:px-6 md:py-8">
-        {/* Top Summary & Tab Switch */}
         <div className="flex flex-col justify-between gap-4 border-b border-line pb-5 md:flex-row md:items-end">
           <div>
             <p className="text-xs font-semibold text-navy">
-              Residential · Commercial · Land · Prototype Inventory
+              Residential · Commercial · Plots & Agricultural Land
             </p>
             <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
               Falcon Real Estate
             </h1>
             <p className="mt-1 text-sm text-muted">
-              Verified listings, interactive city map discovery, RERA broker profiles, and instant
-              site-visit scheduling.
+              OpenStreetMap geographic discovery, admin-verified RERA records, buy/sell/rent/lease
+              inventory, and conflict-free site-visit scheduling.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -105,7 +151,7 @@ function RealEstatePage() {
               {(
                 [
                   ["browse", "Explore"],
-                  ["brokers", "Brokers"],
+                  ["brokers", `Brokers (${brokerGroups.length})`],
                   ["visits", `Visits (${siteVisits.length})`],
                 ] as const
               ).map(([id, label]) => (
@@ -187,6 +233,7 @@ function RealEstatePage() {
                     [
                       ["", "All intents"],
                       ["buy", "Buy"],
+                      ["sell", "Sell"],
                       ["rent", "Rent"],
                       ["lease", "Lease"],
                     ] as const
@@ -211,15 +258,27 @@ function RealEstatePage() {
                     <FilterChip
                       key={label}
                       active={propType === val}
-                      onClick={() => setPropType(val)}
+                      onClick={() => {
+                        setPropType(val);
+                        if (val !== "land") setLandSubtype("");
+                      }}
                     >
                       {label}
                     </FilterChip>
                   ))}
                 </div>
-                <span className="text-line" aria-hidden="true">
-                  |
-                </span>
+                {propType === "land" ? (
+                  <select
+                    aria-label="Land subtype"
+                    value={landSubtype}
+                    onChange={(e) => setLandSubtype(e.target.value as LandSubtype | "")}
+                    className="h-9 rounded-control border border-line bg-paper px-2.5 text-xs font-semibold text-ink"
+                  >
+                    <option value="">All land</option>
+                    <option value="plot">NA / Residential Plot</option>
+                    <option value="agricultural">Agricultural Land</option>
+                  </select>
+                ) : null}
                 <select
                   aria-label="Minimum bedrooms"
                   value={minBeds ?? ""}
@@ -255,157 +314,80 @@ function RealEstatePage() {
             </div>
 
             {filtered.length === 0 ? (
-              <div className="rounded-card border border-line bg-surface p-6 text-sm text-muted">
-                No properties match your filters in {city}.{" "}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIntent("");
-                    setPropType("");
-                    setFurnishing("");
-                    setMinBeds(null);
-                    setVerifiedOnly(false);
-                    setQ("");
-                  }}
-                  className="font-semibold text-navy underline"
-                >
-                  Reset filters
-                </button>
-              </div>
-            ) : null}
-
-            {viewMode === "split" ? (
+              <EmptyState
+                icon={<Building2 className="size-7" />}
+                title={`No properties match in ${city}`}
+                body="Publish a property listing or reset your filters to explore across India."
+                action={
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIntent("");
+                      setPropType("");
+                      setLandSubtype("");
+                      setFurnishing("");
+                      setMinBeds(null);
+                      setVerifiedOnly(false);
+                      setQ("");
+                    }}
+                    className="inline-flex h-11 items-center rounded-control bg-navy px-5 text-xs font-semibold text-surface"
+                  >
+                    Reset filters
+                  </button>
+                }
+              />
+            ) : viewMode === "split" ? (
               <div className="grid gap-6 lg:grid-cols-12">
-                {/* Interactive Map Discovery */}
-                <div className="space-y-3 lg:col-span-5 lg:sticky lg:top-20 lg:self-start">
-                  <div className="relative overflow-hidden rounded-card border border-line bg-[#edf3f8]">
-                    <div className="flex items-center justify-between border-b border-line bg-surface/90 px-4 py-2.5 text-xs">
-                      <span className="flex items-center gap-1.5 font-semibold text-navy">
-                        <Compass className="size-4" /> Map Discovery
-                      </span>
-                      <span className="font-mono text-muted tabular-nums">
-                        {mapItems.length} pinned
-                      </span>
-                    </div>
-
-                    <div className="relative aspect-square w-full sm:aspect-4/3">
-                      {/* Stylized India / Metro Grid SVG Map */}
-                      <svg
-                        viewBox="0 0 100 100"
-                        className="h-full w-full"
-                        role="img"
-                        aria-label="Interactive property discovery map"
-                      >
-                        <defs>
-                          <pattern id="mapgrid" width="10" height="10" patternUnits="userSpaceOnUse">
-                            <path
-                              d="M 10 0 L 0 0 0 10"
-                              fill="none"
-                              stroke="#d7e2ec"
-                              strokeWidth="0.3"
-                            />
-                          </pattern>
-                        </defs>
-                        <rect width="100" height="100" fill="url(#mapgrid)" />
-                        {/* Abstract coastline & corridors */}
-                        <path
-                          d="M 38 10 L 58 14 L 74 28 L 78 46 L 62 66 L 51 90 L 42 88 L 32 68 L 22 52 L 24 30 Z"
-                          fill="#ffffff"
-                          stroke="#c5d4e2"
-                          strokeWidth="0.8"
+                <div className="lg:col-span-5 lg:sticky lg:top-20 lg:self-start">
+                  <OsmDiscoveryMap
+                    properties={mapItems}
+                    selected={selectedProp}
+                    fallbackCity={city}
+                    onSelect={(id) => setSelectedId(id)}
+                  />
+                  {selectedProp ? (
+                    <div className="mt-3 rounded-card border border-line bg-surface p-3.5">
+                      <div className="flex gap-3">
+                        <img
+                          src={selectedProp.images[0] || MEDIA.estateModernVilla}
+                          alt={selectedProp.title}
+                          referrerPolicy="no-referrer"
+                          className="size-20 shrink-0 rounded-control object-cover"
                         />
-                        <path
-                          d="M 43 26 L 24 58 L 46 74 L 54 79 L 51 62 L 43 26"
-                          fill="none"
-                          stroke="#0099b8"
-                          strokeOpacity="0.25"
-                          strokeWidth="0.6"
-                          strokeDasharray="1.5 1.5"
-                        />
-                        <text x="44" y="21" fontSize="2.8" fill="#55657a" fontWeight="600">
-                          Delhi NCR
-                        </text>
-                        <text x="15" y="57" fontSize="2.8" fill="#55657a" fontWeight="600">
-                          Mumbai
-                        </text>
-                        <text x="29" y="65" fontSize="2.8" fill="#55657a" fontWeight="600">
-                          Pune
-                        </text>
-                        <text x="53" y="60" fontSize="2.8" fill="#55657a" fontWeight="600">
-                          Hyderabad
-                        </text>
-                        <text x="41" y="80" fontSize="2.8" fill="#55657a" fontWeight="600">
-                          Bengaluru
-                        </text>
-                        <text x="56" y="81" fontSize="2.8" fill="#55657a" fontWeight="600">
-                          Chennai
-                        </text>
-                      </svg>
-
-                      {mapItems.map((prop) => {
-                        const active = selectedProp?.id === prop.id;
-                        return (
-                          <button
-                            key={prop.id}
-                            type="button"
-                            onClick={() => setSelectedId(prop.id)}
-                            style={{ left: `${prop.mapX}%`, top: `${prop.mapY}%` }}
-                            className={cn(
-                              "absolute -translate-x-1/2 -translate-y-1/2 rounded-control px-2 py-1 font-mono text-[11px] font-semibold shadow-card transition-transform",
-                              active
-                                ? "z-20 scale-110 bg-navy text-surface ring-2 ring-surface"
-                                : "z-10 border border-line bg-surface text-ink hover:z-20 hover:scale-105",
-                            )}
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11px] font-semibold text-muted capitalize">
+                            {selectedProp.type}
+                            {selectedProp.landSubtype ? ` (${selectedProp.landSubtype})` : ""} ·{" "}
+                            {selectedProp.intent} · {selectedProp.city}
+                          </p>
+                          <p className="font-mono text-base font-bold text-navy tabular-nums">
+                            {formatPropertyPrice(selectedProp)}
+                          </p>
+                          <p className="truncate text-sm font-semibold text-ink">
+                            {selectedProp.title}
+                          </p>
+                          <Link
+                            to="/property/$id"
+                            params={{ id: selectedProp.id }}
+                            className="mt-1 inline-block text-xs font-bold text-navy underline"
                           >
-                            {formatPropertyPrice(prop)}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {selectedProp ? (
-                      <div className="border-t border-line bg-surface p-3.5">
-                        <div className="flex gap-3">
-                          <img
-                            src={selectedProp.images[0]}
-                            alt={selectedProp.title}
-                            referrerPolicy="no-referrer"
-                            className="size-20 shrink-0 rounded-control object-cover"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <p className="text-[11px] font-semibold text-muted capitalize">
-                              {selectedProp.type} · {selectedProp.intent} · {selectedProp.city}
-                            </p>
-                            <p className="font-mono text-base font-bold text-navy tabular-nums">
-                              {formatPropertyPrice(selectedProp)}
-                            </p>
-                            <p className="truncate text-sm font-semibold text-ink">
-                              {selectedProp.title}
-                            </p>
-                            <Link
-                              to="/property/$id"
-                              params={{ id: selectedProp.id }}
-                              className="mt-1 inline-block text-xs font-bold text-navy underline"
-                            >
-                              View details & book site visit
-                            </Link>
-                          </div>
+                            View details & book site visit
+                          </Link>
                         </div>
                       </div>
-                    ) : null}
-                  </div>
+                    </div>
+                  ) : null}
                 </div>
 
-                {/* Property List */}
-                <div className="grid gap-4 sm:grid-cols-2 lg:col-span-7">
-                  {(filtered.length ? filtered : properties).map((prop) => (
+                <div className="grid gap-4 sm:grid-cols-2 lg:col-span-7 lg:self-start">
+                  {filtered.map((prop) => (
                     <PropertyCard
                       key={prop.id}
                       property={prop}
                       saved={savedProperties.includes(prop.id)}
                       selected={selectedProp?.id === prop.id}
                       onSelect={() => setSelectedId(prop.id)}
-                      onToggleSave={() => toggleSavedProperty(prop.id)}
+                      onToggleSave={() => void handleToggleSave(prop.id)}
                     />
                   ))}
                 </div>
@@ -419,7 +401,7 @@ function RealEstatePage() {
                     saved={savedProperties.includes(prop.id)}
                     selected={false}
                     onSelect={() => setSelectedId(prop.id)}
-                    onToggleSave={() => toggleSavedProperty(prop.id)}
+                    onToggleSave={() => void handleToggleSave(prop.id)}
                   />
                 ))}
               </div>
@@ -428,12 +410,17 @@ function RealEstatePage() {
         ) : null}
 
         {tab === "brokers" ? (
-          <div className="grid gap-4 md:grid-cols-2">
-            {Object.values(BROKERS).map((broker) => {
-              const count = properties.filter((p) => p.brokerId === broker.id).length;
-              return (
+          brokerGroups.length === 0 ? (
+            <EmptyState
+              icon={<Building2 className="size-7" />}
+              title="No active brokers or property contacts yet"
+              body="Contacts and brokerages appear here as verified properties are listed."
+            />
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {brokerGroups.map((broker) => (
                 <div
-                  key={broker.id}
+                  key={broker.key}
                   className="flex flex-col justify-between rounded-card border border-line bg-surface p-5"
                 >
                   <div>
@@ -443,7 +430,7 @@ function RealEstatePage() {
                         <div>
                           <h2 className="text-base font-bold text-ink">{broker.name}</h2>
                           <p className="text-xs font-medium text-muted">
-                            {broker.agencyName} · {broker.city}
+                            {broker.agency} · {broker.city}
                           </p>
                         </div>
                       </div>
@@ -453,28 +440,17 @@ function RealEstatePage() {
                         </span>
                       ) : null}
                     </div>
-                    <p className="mt-3 text-sm leading-relaxed text-muted">{broker.bio}</p>
-                    <div className="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-3 text-xs">
-                      <div>
-                        <p className="text-muted">Rating</p>
-                        <p className="font-mono font-bold text-ink tabular-nums">
-                          {broker.rating} / 5.0
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-muted">Closed deals</p>
-                        <p className="font-mono font-bold text-ink tabular-nums">
-                          {broker.closedDeals}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-muted">Live units</p>
-                        <p className="font-mono font-bold text-ink tabular-nums">{count}</p>
-                      </div>
+                    <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-xs">
+                      <span className="text-muted">Active listings</span>
+                      <span className="font-mono font-bold text-ink tabular-nums">
+                        {broker.count}
+                      </span>
                     </div>
-                    <p className="mt-2 font-mono text-[11px] text-muted">
-                      RERA Reg: {broker.reraReg}
-                    </p>
+                    {broker.reraId ? (
+                      <p className="mt-2 font-mono text-[11px] text-muted">
+                        RERA Ref: {broker.reraId}
+                      </p>
+                    ) : null}
                   </div>
                   <div className="mt-4 flex gap-2">
                     <a
@@ -490,20 +466,20 @@ function RealEstatePage() {
                       type="button"
                       onClick={() => {
                         setTab("browse");
-                        setQ(broker.city);
+                        setQ(broker.name);
                       }}
                       className={cn(
                         press,
                         "h-10 flex-1 rounded-control bg-navy text-xs font-semibold text-surface",
                       )}
                     >
-                      View {broker.city} listings
+                      View listings
                     </button>
                   </div>
                 </div>
-              );
-            })}
-          </div>
+              ))}
+            </div>
+          )
         ) : null}
 
         {tab === "visits" ? (
@@ -511,7 +487,7 @@ function RealEstatePage() {
             <EmptyState
               icon={<Calendar className="size-6" />}
               title="No site visits scheduled"
-              body="Open any property listing to schedule an in-person or video walkthrough with its verified broker."
+              body="Open any property listing to schedule an in-person or video walkthrough."
             />
           ) : (
             <div className="space-y-3">
@@ -543,26 +519,25 @@ function RealEstatePage() {
                       {visit.propertyTitle}
                     </Link>
                     <p className="mt-1 font-mono text-xs text-muted tabular-nums">
-                      {visit.date} at {visit.slot} · Broker: {visit.brokerName}
+                      {visit.date} at {visit.slot} · Contact: {visit.brokerName}
                     </p>
                   </div>
                   {visit.status === "scheduled" ? (
                     <div className="flex gap-2">
                       <button
                         type="button"
-                        onClick={() => {
-                          updateSiteVisitStatus(visit.id, "completed");
-                          toast.success("Visit marked completed");
-                        }}
-                        className="inline-flex h-10 items-center gap-1.5 rounded-control bg-navy px-3.5 text-xs font-semibold text-surface"
-                      >
-                        <CheckCircle2 className="size-3.5" /> Mark visited
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          updateSiteVisitStatus(visit.id, "cancelled");
-                          toast("Visit cancelled");
+                        onClick={async () => {
+                          try {
+                            await updateSiteVisitStatusServer({
+                              data: { id: visit.id, status: "cancelled" },
+                            });
+                            await refreshProperties();
+                            toast("Visit cancelled");
+                          } catch (err) {
+                            toast.error(
+                              err instanceof Error ? err.message : "Could not cancel visit",
+                            );
+                          }
                         }}
                         className="h-10 rounded-control border border-line px-3.5 text-xs font-semibold text-muted hover:text-ink"
                       >
@@ -577,15 +552,16 @@ function RealEstatePage() {
         ) : null}
       </div>
 
-      {/* Post Property Modal */}
       {postOpen ? (
         <PostPropertyModal
+          defaultCity={city === ALL_CITY ? profile.city || "Mumbai" : city}
+          defaultName={profile.name}
+          defaultPhone={profile.phone}
           onClose={() => setPostOpen(false)}
-          onSubmit={(draft) => {
-            const id = addProperty(draft);
+          onCreated={async (id) => {
+            await refreshProperties();
             setSelectedId(id);
             setPostOpen(false);
-            toast.success("Prototype property published");
           }}
         />
       ) : null}
@@ -624,7 +600,10 @@ function PropertyCard({
         </div>
         <div className="space-y-1.5 p-4">
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-muted capitalize">
-            <span>{property.type}</span>
+            <span>
+              {property.type}
+              {property.landSubtype ? ` · ${property.landSubtype}` : ""}
+            </span>
             <span aria-hidden="true">·</span>
             <span>{property.intent}</span>
             {property.verified ? (
@@ -695,85 +674,109 @@ function FilterChip({
 }
 
 function PostPropertyModal({
+  defaultCity,
+  defaultName,
+  defaultPhone,
   onClose,
-  onSubmit,
+  onCreated,
 }: {
+  defaultCity: string;
+  defaultName: string;
+  defaultPhone: string;
   onClose: () => void;
-  onSubmit: (draft: {
-    title: string;
-    type: PropertyType;
-    intent: PropertyIntent;
-    price: number;
-    areaSqFt: number;
-    bedrooms: number | null;
-    bathrooms: number | null;
-    furnishing: Furnishing;
-    city: string;
-    locality: string;
-    mapX: number;
-    mapY: number;
-    reraId: string;
-    brokerId: string;
-    images: string[];
-    amenities: string[];
-    description: string;
-  }) => void;
+  onCreated: (id: string) => Promise<void>;
 }) {
+  const initialCity = CITIES.includes(defaultCity as (typeof CITIES)[number])
+    ? defaultCity
+    : "Mumbai";
   const [title, setTitle] = useState("");
   const [type, setType] = useState<PropertyType>("residential");
-  const [intent, setIntent] = useState<PropertyIntent>("buy");
-  const [price, setPrice] = useState("18500000");
-  const [areaSqFt, setAreaSqFt] = useState("1650");
+  const [landSubtype, setLandSubtype] = useState<LandSubtype>("plot");
+  const [intent, setIntent] = useState<PropertyIntent>("sell");
+  const [ownershipType, setOwnershipType] = useState<OwnershipType>("freehold");
+  const [price, setPrice] = useState("");
+  const [areaSqFt, setAreaSqFt] = useState("");
   const [bedrooms, setBedrooms] = useState("3");
-  const [city, setCity] = useState("Mumbai");
-  const [locality, setLocality] = useState("Worli Sea Face");
+  const [bathrooms, setBathrooms] = useState("2");
   const [furnishing, setFurnishing] = useState<Furnishing>("semi-furnished");
+  const [city, setCity] = useState(initialCity);
+  const [locality, setLocality] = useState("");
+  const [coords, setCoords] = useState(() => coordsForCity(initialCity));
+  const [reraId, setReraId] = useState("");
+  const [contactName, setContactName] = useState(defaultName);
+  const [contactPhone, setContactPhone] = useState(defaultPhone);
+  const [contactAgency, setContactAgency] = useState("");
+  const [amenitiesText, setAmenitiesText] = useState("");
+  const [images, setImages] = useState<string[]>([]);
   const [description, setDescription] = useState("");
-
-  const imageMap: Record<PropertyType, string> = {
-    residential: MEDIA.estateModernVilla,
-    commercial: MEDIA.estateCommercialTower,
-    land: MEDIA.estateLandPlot,
-  };
+  const [saving, setSaving] = useState(false);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/45 backdrop-blur-xs md:items-center">
-      <div className="flex max-h-[88dvh] w-full max-w-lg flex-col rounded-t-card bg-surface shadow-sheet md:rounded-card">
+      <div className="flex max-h-[90dvh] w-full max-w-xl flex-col rounded-t-card bg-surface shadow-sheet md:rounded-card">
         <div className="flex h-14 items-center justify-between border-b border-line px-5">
-          <h2 className="text-base font-bold text-ink">List a property (Prototype)</h2>
+          <h2 className="text-base font-bold text-ink">Publish Real Estate Property</h2>
           <button type="button" onClick={onClose} className="grid size-10 place-items-center">
             <X className="size-5" />
           </button>
         </div>
         <form
           className="min-h-0 flex-1 space-y-3.5 overflow-y-auto p-5"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
-            if (title.trim().length < 5) {
-              toast("Enter a descriptive property title");
+            const parsedPrice = Number(price);
+            const parsedArea = Number(areaSqFt);
+            if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+              toast.error("Enter a valid positive price or monthly rent");
               return;
             }
-            onSubmit({
-              title: title.trim(),
-              type,
-              intent,
-              price: Math.max(1000, Number(price) || 1000000),
-              areaSqFt: Math.max(100, Number(areaSqFt) || 1000),
-              bedrooms: type === "residential" ? Number(bedrooms) || 2 : null,
-              bathrooms: type === "land" ? null : 2,
-              furnishing: type === "land" ? "na" : furnishing,
-              city,
-              locality: locality.trim() || city,
-              mapX: 30 + Math.floor(Math.random() * 35),
-              mapY: 30 + Math.floor(Math.random() * 45),
-              reraId: `DEMO-${Math.floor(10000 + Math.random() * 89999)}`,
-              brokerId: "b_aravind",
-              images: [imageMap[type]],
-              amenities: ["Verified title", "Dedicated parking", "24x7 security"],
-              description:
-                description.trim() ||
-                "Prototype property listing submitted via Falcon Real Estate board.",
-            });
+            if (!Number.isFinite(parsedArea) || parsedArea <= 0) {
+              toast.error("Enter a valid positive area in sq.ft");
+              return;
+            }
+            if (images.length === 0) {
+              toast.error("Upload at least one property photo");
+              return;
+            }
+            setSaving(true);
+            try {
+              const amenities = amenitiesText
+                .split(",")
+                .map((s) => s.trim())
+                .filter(Boolean)
+                .slice(0, 12);
+              const res = await createPropertyServer({
+                data: {
+                  title: title.trim(),
+                  type,
+                  landSubtype: type === "land" ? landSubtype : null,
+                  intent,
+                  price: Math.round(parsedPrice),
+                  areaSqFt: Math.round(parsedArea),
+                  bedrooms: type === "residential" ? Math.max(0, Number(bedrooms) || 0) : null,
+                  bathrooms: type === "land" ? null : Math.max(0, Number(bathrooms) || 0),
+                  furnishing: type === "land" ? "na" : furnishing,
+                  ownershipType,
+                  city,
+                  locality: locality.trim(),
+                  lat: coords.lat,
+                  lng: coords.lng,
+                  reraId: reraId.trim(),
+                  contactName: contactName.trim(),
+                  contactPhone: contactPhone.trim(),
+                  contactAgency: contactAgency.trim(),
+                  images,
+                  amenities,
+                  description: description.trim(),
+                },
+              });
+              toast.success("Property published (pending RERA verification if provided)");
+              await onCreated(res.id);
+            } catch (err) {
+              toast.error(err instanceof Error ? err.message : "Could not publish property");
+            } finally {
+              setSaving(false);
+            }
           }}
         >
           <Field label="Property title">
@@ -783,9 +786,11 @@ function PostPropertyModal({
               placeholder="e.g. Sunlit 3 BHK Corner Apartment"
               className={fieldClass}
               required
+              minLength={5}
             />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Field label="Category">
               <select
                 value={type}
@@ -797,24 +802,52 @@ function PostPropertyModal({
                 <option value="land">Land</option>
               </select>
             </Field>
-            <Field label="Intent">
+            <Field label="Listing intent">
               <select
                 value={intent}
                 onChange={(e) => setIntent(e.target.value as PropertyIntent)}
                 className={fieldClass}
               >
-                <option value="buy">Sell / Buy</option>
+                <option value="sell">Sell</option>
+                <option value="buy">Buy Requirement</option>
                 <option value="rent">Rent</option>
                 <option value="lease">Lease</option>
               </select>
             </Field>
+            <Field label="Ownership">
+              <select
+                value={ownershipType}
+                onChange={(e) => setOwnershipType(e.target.value as OwnershipType)}
+                className={fieldClass}
+              >
+                <option value="freehold">Freehold</option>
+                <option value="leasehold">Leasehold</option>
+                <option value="power-of-attorney">Power of Attorney</option>
+                <option value="cooperative">Co-operative</option>
+              </select>
+            </Field>
           </div>
+
+          {type === "land" ? (
+            <Field label="Land subtype">
+              <select
+                value={landSubtype}
+                onChange={(e) => setLandSubtype(e.target.value as LandSubtype)}
+                className={fieldClass}
+              >
+                <option value="plot">NA / Residential / Commercial Plot</option>
+                <option value="agricultural">Agricultural Land</option>
+              </select>
+            </Field>
+          ) : null}
+
           <div className="grid grid-cols-2 gap-3">
-            <Field label={intent === "buy" ? "Price (₹)" : "Monthly rent / lease (₹)"}>
+            <Field label={intent === "rent" || intent === "lease" ? "Monthly rent / lease (₹)" : "Total price (₹)"}>
               <input
                 inputMode="numeric"
                 value={price}
                 onChange={(e) => setPrice(e.target.value.replace(/[^\d]/g, ""))}
+                placeholder="18500000"
                 className={fieldClass}
                 required
               />
@@ -824,32 +857,17 @@ function PostPropertyModal({
                 inputMode="numeric"
                 value={areaSqFt}
                 onChange={(e) => setAreaSqFt(e.target.value.replace(/[^\d]/g, ""))}
+                placeholder="1650"
                 className={fieldClass}
                 required
               />
             </Field>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="City">
-              <select value={city} onChange={(e) => setCity(e.target.value)} className={fieldClass}>
-                {CITIES.map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Locality">
-              <input
-                value={locality}
-                onChange={(e) => setLocality(e.target.value)}
-                className={fieldClass}
-                required
-              />
-            </Field>
-          </div>
+
           {type !== "land" ? (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-2.5">
               {type === "residential" ? (
-                <Field label="Bedrooms (BHK)">
+                <Field label="Bedrooms">
                   <input
                     inputMode="numeric"
                     value={bedrooms}
@@ -857,9 +875,15 @@ function PostPropertyModal({
                     className={fieldClass}
                   />
                 </Field>
-              ) : (
-                <div />
-              )}
+              ) : null}
+              <Field label="Bathrooms">
+                <input
+                  inputMode="numeric"
+                  value={bathrooms}
+                  onChange={(e) => setBathrooms(e.target.value.replace(/[^\d]/g, ""))}
+                  className={fieldClass}
+                />
+              </Field>
               <Field label="Furnishing">
                 <select
                   value={furnishing}
@@ -873,22 +897,159 @@ function PostPropertyModal({
               </Field>
             </div>
           ) : null}
-          <Field label="Highlights & description">
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="City">
+              <select
+                value={city}
+                onChange={(e) => {
+                  const nextCity = e.target.value;
+                  setCity(nextCity);
+                  setCoords(coordsForCity(nextCity));
+                }}
+                className={fieldClass}
+              >
+                {CITIES.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Locality / Address">
+              <input
+                value={locality}
+                onChange={(e) => setLocality(e.target.value)}
+                placeholder="e.g. Pali Hill, Bandra West"
+                className={fieldClass}
+                required
+                minLength={2}
+              />
+            </Field>
+          </div>
+
+          <OsmLocationPicker
+            city={city}
+            locality={locality}
+            lat={coords.lat}
+            lng={coords.lng}
+            onChange={setCoords}
+          />
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Contact person">
+              <input
+                value={contactName}
+                onChange={(e) => setContactName(e.target.value)}
+                placeholder="Full name"
+                className={fieldClass}
+                required
+                minLength={2}
+              />
+            </Field>
+            <Field label="Contact phone">
+              <input
+                value={contactPhone}
+                onChange={(e) => setContactPhone(e.target.value)}
+                placeholder="+91 98201 00000"
+                className={fieldClass}
+                required
+              />
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Brokerage / Agency (optional)">
+              <input
+                value={contactAgency}
+                onChange={(e) => setContactAgency(e.target.value)}
+                placeholder="Owner or brokerage name"
+                className={fieldClass}
+              />
+            </Field>
+            <Field label="RERA Registration ID (optional)">
+              <input
+                value={reraId}
+                onChange={(e) => setReraId(e.target.value)}
+                placeholder="Reviewed by Super Admin"
+                className={fieldClass}
+              />
+            </Field>
+          </div>
+
+          <Field label="Property photos (upload 1–4 real photos)">
+            <div className="space-y-2">
+              {images.length > 0 ? (
+                <div className="flex gap-2 overflow-x-auto">
+                  {images.map((src) => (
+                    <div key={src} className="relative size-18 shrink-0">
+                      <img src={src} alt="" className="size-18 rounded-control object-cover" />
+                      <button
+                        type="button"
+                        aria-label="Remove photo"
+                        onClick={() => setImages((prev) => prev.filter((x) => x !== src))}
+                        className="absolute -top-1 -right-1 grid size-5 place-items-center rounded-full bg-navy text-surface"
+                      >
+                        <X className="size-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              <label className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-control border border-line bg-paper text-xs font-semibold text-ink hover:bg-desk">
+                <ImagePlus className="size-4 text-navy" />
+                Upload from device
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="sr-only"
+                  onChange={(ev) => {
+                    const list = ev.target.files;
+                    ev.target.value = "";
+                    if (!list?.length) return;
+                    void filesToPhotos(Array.from(list), images.length, 4).then(
+                      ({ photos, skipped }) => {
+                        if (!photos.length) {
+                          toast(skipped ? "Max 4 photos allowed" : "Select a valid image");
+                          return;
+                        }
+                        setImages((prev) => [...prev, ...photos].slice(0, 4));
+                      },
+                    );
+                  }}
+                />
+              </label>
+            </div>
+          </Field>
+
+          <Field label="Amenities (comma-separated, optional)">
+            <input
+              value={amenitiesText}
+              onChange={(e) => setAmenitiesText(e.target.value)}
+              placeholder="e.g. Covered parking, Lift, Rainwater harvesting"
+              className={fieldClass}
+            />
+          </Field>
+
+          <Field label="Description & legal details">
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className={cn(fieldClass, "h-24 resize-none py-2.5")}
-              placeholder="Orientation, possession status, access roads, amenities…"
+              placeholder="Facing, floor, possession status, water & road access…"
+              required
+              minLength={15}
             />
           </Field>
+
           <button
             type="submit"
+            disabled={saving}
             className={cn(
               press,
               "h-11 w-full rounded-control bg-navy text-sm font-semibold text-surface",
             )}
           >
-            Publish to Real Estate board
+            {saving ? "Publishing…" : "Publish property"}
           </button>
         </form>
       </div>

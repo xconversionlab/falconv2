@@ -1,6 +1,6 @@
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Eye, Flag, Heart, MapPin, Phone, Rocket, Share2, Shield, ShieldCheck } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ListingRow } from "@/components/listing-card";
 import { Avatar, BackButton, CategoryIcon, PriceTag, press } from "@/components/widgets";
@@ -9,10 +9,16 @@ import {
   conditionLabel,
   formatInr,
   postedAgo,
-  queryListings,
-  sellerFor,
   type Listing,
 } from "@/lib/market/catalog";
+import {
+  ensureThreadServer,
+  getListingDetail,
+  reportListingServer,
+  setListingStatusServer,
+  toggleWishlistServer,
+} from "@/lib/market/marketplace-api";
+import { addToPremiumCartServer } from "@/lib/market/premium-api";
 import { useMarket } from "@/lib/market/store";
 import { cn } from "@/lib/utils";
 
@@ -20,34 +26,74 @@ export const Route = createFileRoute("/listing/$id")({
   component: ListingPage,
 });
 
+type DetailPayload = NonNullable<Awaited<ReturnType<typeof getListingDetail>>>;
+
 function ListingPage() {
   const { id } = Route.useParams();
   const navigate = useNavigate();
-  const listing = useMarket((state) => state.listings.find((item) => item.id === id));
-  const listings = useMarket((state) => state.listings);
-  const profile = useMarket((state) => state.profile);
-  const saved = useMarket((state) => state.saved.includes(id));
-  const reported = useMarket((state) => state.reported.includes(id));
+  const storeListings = useMarket((state) => state.listings);
+  const viewer = useMarket((state) => state.viewer);
   const featuredFee = useMarket((state) => state.platformSettings.featuredFeeInr);
-  const toggleSaved = useMarket((state) => state.toggleSaved);
-  const report = useMarket((state) => state.report);
-  const bumpViews = useMarket((state) => state.bumpViews);
-  const ensureThread = useMarket((state) => state.ensureThread);
-  const setStatus = useMarket((state) => state.setStatus);
-  const addToCart = useMarket((state) => state.addToCart);
+
+  const [detail, setDetail] = useState<DetailPayload | null>(null);
+  const [loading, setLoading] = useState(true);
   const [callOpen, setCallOpen] = useState(false);
   const [offerOpen, setOfferOpen] = useState(false);
   const [offer, setOffer] = useState("");
   const [photo, setPhoto] = useState(0);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await getListingDetail({ data: { id } });
+      if (res) {
+        setDetail(res);
+      } else {
+        // Fallback read-only view only when DEMO_MODE listing exists in store
+        const demoItem = storeListings.find((item) => item.id === id);
+        if (demoItem) {
+          setDetail({
+            listing: demoItem,
+            isOwner: false,
+            saved: false,
+            reported: false,
+            seller: {
+              id: demoItem.sellerId,
+              name: demoItem.sellerName ?? "Demo Seller",
+              phone: "",
+              since: "2025",
+              activeCount: 1,
+            },
+            similar: storeListings
+              .filter((s) => s.category === demoItem.category && s.id !== demoItem.id)
+              .slice(0, 4),
+          });
+        } else {
+          setDetail(null);
+        }
+      }
+    } catch {
+      setDetail(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [id, storeListings]);
 
   useEffect(() => {
-    const key = `falcon-view-${id}`;
-    if (sessionStorage.getItem(key)) return;
-    sessionStorage.setItem(key, "1");
-    bumpViews(id);
-  }, [id, bumpViews]);
+    void load();
+  }, [load]);
 
-  if (!listing) {
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-4xl p-4">
+        <BackButton />
+        <p className="py-12 text-center text-sm font-semibold text-muted">Loading listing…</p>
+      </div>
+    );
+  }
+
+  if (!detail) {
     return (
       <div className="mx-auto max-w-4xl p-4">
         <BackButton />
@@ -58,14 +104,7 @@ function ListingPage() {
     );
   }
 
-  const seller = sellerFor(listing.sellerId, profile);
-  const mine = listing.sellerId === "me";
-  const ads = listings.filter(
-    (item) => item.sellerId === listing.sellerId && item.status === "active",
-  ).length;
-  const similar = queryListings(listings, { category: listing.category })
-    .filter((item) => item.id !== listing.id)
-    .slice(0, 4);
+  const { listing, isOwner, saved, reported, seller, similar } = detail;
 
   const share = async () => {
     const text = `${listing.title} · ${formatInr(listing.price)}`;
@@ -82,14 +121,41 @@ function ListingPage() {
     toast("Link copied");
   };
 
-  const openChat = (draft?: string) => {
-    const threadId = ensureThread(listing.id);
-    if (!threadId) return;
-    void navigate({
-      to: "/chats/$id",
-      params: { id: threadId },
-      search: { draft: draft ?? "" },
-    });
+  const openChat = async (draft?: string) => {
+    if (!viewer.userId) {
+      toast.error("Sign in to message the seller");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await ensureThreadServer({ data: { listingId: listing.id } });
+      void navigate({
+        to: "/chats/$id",
+        params: { id: res.id },
+        search: { draft: draft ?? "" },
+      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not open chat");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleSave = async () => {
+    if (!viewer.userId) {
+      toast.error("Please sign in to save ads");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await toggleWishlistServer({ data: { listingId: listing.id } });
+      await Promise.all([load(), useMarket.getState().refreshMarketplace()]);
+      toast.success(res.saved ? "Saved to wishlist" : "Removed from wishlist");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not update wishlist");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const purchaseModule = (
@@ -143,7 +209,7 @@ function ListingPage() {
         </p>
       </div>
 
-      {mine ? (
+      {isOwner ? (
         <div className="space-y-2.5 border-t border-line pt-4">
           <div className="grid grid-cols-2 gap-2">
             <Link
@@ -158,13 +224,23 @@ function ListingPage() {
             </Link>
             <button
               type="button"
+              disabled={busy}
               className={cn(
                 press,
                 "h-11 rounded-control bg-navy text-sm font-semibold text-surface",
               )}
-              onClick={() => {
-                setStatus(listing.id, listing.status === "sold" ? "active" : "sold");
-                toast(listing.status === "sold" ? "Ad is live again" : "Marked as sold");
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  const next = listing.status === "sold" ? "active" : "sold";
+                  await setListingStatusServer({ data: { id: listing.id, action: next } });
+                  await Promise.all([load(), useMarket.getState().refreshMarketplace()]);
+                  toast(next === "sold" ? "Marked as sold" : "Ad is live again");
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Could not update status");
+                } finally {
+                  setBusy(false);
+                }
               }}
             >
               {listing.status === "sold" ? "Relist" : "Mark sold"}
@@ -173,10 +249,21 @@ function ListingPage() {
           {!listing.featured ? (
             <button
               type="button"
-              onClick={() => {
-                addToCart("featured-boost", listing.id);
-                toast.success("Featured boost added to cart");
-                void navigate({ to: "/account", search: { section: "cart" } });
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await addToPremiumCartServer({
+                    data: { planId: "featured-boost", targetListingId: listing.id },
+                  });
+                  await useMarket.getState().refreshPremium();
+                  toast.success("Featured boost added to cart");
+                  void navigate({ to: "/account", search: { section: "cart" } });
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Could not add boost");
+                } finally {
+                  setBusy(false);
+                }
               }}
               className={cn(
                 press,
@@ -204,7 +291,7 @@ function ListingPage() {
                   toast("Enter an amount");
                   return;
                 }
-                openChat(`I can offer ${formatInr(amount)}. Is that okay?`);
+                void openChat(`I can offer ${formatInr(amount)}. Is that okay?`);
               }}
             >
               <input
@@ -216,6 +303,7 @@ function ListingPage() {
               />
               <button
                 type="submit"
+                disabled={busy}
                 className={cn(
                   press,
                   "h-11 rounded-control bg-brand px-4 text-sm font-semibold text-surface",
@@ -246,7 +334,8 @@ function ListingPage() {
             </button>
             <button
               type="button"
-              onClick={() => openChat()}
+              disabled={busy}
+              onClick={() => void openChat()}
               className={cn(
                 press,
                 "h-11 flex-1 rounded-control bg-navy text-sm font-semibold text-surface",
@@ -265,9 +354,10 @@ function ListingPage() {
       >
         <Avatar name={seller.name} />
         <div className="min-w-0">
-          <p className="text-sm font-bold text-ink">{mine ? "You" : seller.name}</p>
+          <p className="text-sm font-bold text-ink">{isOwner ? "You" : seller.name}</p>
           <p className="text-xs text-muted">
-            Member since {seller.since} · {ads} active {ads === 1 ? "ad" : "ads"}
+            Member since {seller.since} · {seller.activeCount} active{" "}
+            {seller.activeCount === 1 ? "ad" : "ads"}
           </p>
         </div>
       </Link>
@@ -295,7 +385,8 @@ function ListingPage() {
               type="button"
               aria-label={saved ? "Remove from saved" : "Save ad"}
               aria-pressed={saved}
-              onClick={() => toggleSaved(listing.id)}
+              disabled={busy}
+              onClick={() => void toggleSave()}
               className={cn(
                 press,
                 "grid size-11 place-items-center rounded-full border border-line bg-surface",
@@ -324,10 +415,23 @@ function ListingPage() {
             </div>
             <button
               type="button"
-              onClick={() => {
-                if (reported) return;
-                report(listing.id);
-                toast("Report recorded for review");
+              disabled={busy || reported}
+              onClick={async () => {
+                if (!viewer.userId) {
+                  toast.error("Sign in to report listings");
+                  return;
+                }
+                setBusy(true);
+                try {
+                  await reportListingServer({ data: { listingId: listing.id } });
+                  useMarket.getState().markReportedLocal(listing.id);
+                  await load();
+                  toast("Report recorded for moderation review");
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Could not submit report");
+                } finally {
+                  setBusy(false);
+                }
               }}
               className="inline-flex items-center gap-2 text-xs font-semibold text-muted hover:text-ink"
             >
@@ -358,35 +462,54 @@ function ListingPage() {
           <div className="w-full max-w-md rounded-t-card bg-surface p-5 shadow-sheet md:rounded-card">
             <p className="text-xs font-semibold text-muted">{seller.name}</p>
             <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">
-              {seller.phone || "No number listed"}
+              {seller.phone || "Phone not shared publicly"}
             </p>
             <p className="mt-1 text-xs text-muted">
-              Simulated prototype contact line. Use in-app chat for instant replies.
+              {seller.phone
+                ? "Seller-provided contact number."
+                : "Use in-app chat to message this seller directly."}
             </p>
             <div className="mt-4 flex gap-2">
-              <button
-                type="button"
-                className={cn(
-                  press,
-                  "h-11 flex-1 rounded-control border border-line text-sm font-semibold",
-                )}
-                onClick={() => {
-                  if (!seller.phone) return;
-                  void navigator.clipboard.writeText(seller.phone);
-                  toast("Number copied");
-                }}
-              >
-                Copy number
-              </button>
-              <a
-                href={seller.phone ? `tel:${seller.phone.replace(/\s/g, "")}` : undefined}
-                className={cn(
-                  press,
-                  "inline-flex h-11 flex-1 items-center justify-center rounded-control bg-navy text-sm font-semibold text-surface",
-                )}
-              >
-                Call
-              </a>
+              {seller.phone ? (
+                <>
+                  <button
+                    type="button"
+                    className={cn(
+                      press,
+                      "h-11 flex-1 rounded-control border border-line text-sm font-semibold",
+                    )}
+                    onClick={() => {
+                      void navigator.clipboard.writeText(seller.phone);
+                      toast("Number copied");
+                    }}
+                  >
+                    Copy number
+                  </button>
+                  <a
+                    href={`tel:${seller.phone.replace(/\s/g, "")}`}
+                    className={cn(
+                      press,
+                      "inline-flex h-11 flex-1 items-center justify-center rounded-control bg-navy text-sm font-semibold text-surface",
+                    )}
+                  >
+                    Call
+                  </a>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCallOpen(false);
+                    void openChat();
+                  }}
+                  className={cn(
+                    press,
+                    "h-11 flex-1 rounded-control bg-navy text-sm font-semibold text-surface",
+                  )}
+                >
+                  Open chat instead
+                </button>
+              )}
             </div>
             <button
               type="button"

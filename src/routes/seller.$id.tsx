@@ -1,7 +1,7 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { ListingGrid } from "@/components/listing-card";
 import { Avatar, EmptyState, ScreenHeader } from "@/components/widgets";
-import { queryListings, sellerFor } from "@/lib/market/catalog";
+import { queryListings } from "@/lib/market/catalog";
 import { useMarket } from "@/lib/market/store";
 
 export const Route = createFileRoute("/seller/$id")({
@@ -11,27 +11,25 @@ export const Route = createFileRoute("/seller/$id")({
 function SellerPage() {
   const { id } = Route.useParams();
   const profile = useMarket((state) => state.profile);
+  const viewer = useMarket((state) => state.viewer);
   const listings = useMarket((state) => state.listings);
-  const seller = sellerFor(id, profile);
-  const mine = id === "me";
+  const mine = viewer.userId === id;
   const ads = queryListings(listings, { sellerId: id, status: "active" });
+  const sellerName = mine ? profile.name || "You" : (ads[0]?.sellerName || "Falcon Seller");
   const city = ads[0]?.city;
 
   return (
     <div className="min-h-full pb-12">
       <div className="md:hidden">
-        <ScreenHeader title={mine ? "Your stall" : seller.name} />
+        <ScreenHeader title={mine ? "Your stall" : sellerName} />
       </div>
       <div className="mx-auto max-w-7xl px-4 py-5 md:px-6 md:py-8">
         <div className="flex items-center gap-3.5 rounded-card border border-line bg-surface p-5">
-          <Avatar name={mine ? profile.name || "You" : seller.name} />
+          <Avatar name={sellerName} />
           <div>
-            <h1 className="text-lg font-bold text-ink">
-              {mine ? profile.name || "You" : seller.name}
-            </h1>
+            <h1 className="text-lg font-bold text-ink">{sellerName}</h1>
             <p className="text-xs text-muted">
-              On Falcon since {seller.since}
-              {city ? ` · ${city}` : ""}
+              Falcon Seller{city ? ` · ${city}` : ""}
             </p>
           </div>
         </div>
@@ -43,12 +41,12 @@ function SellerPage() {
             <ListingGrid items={ads} />
           ) : (
             <EmptyState
-              icon={<Avatar name={seller.name} />}
+              icon={<Avatar name={sellerName} />}
               title="No live ads"
               body={
                 mine
                   ? "Post something and it will show on your storefront."
-                  : "This seller has nothing up right now."
+                  : "This seller has nothing active right now."
               }
               action={
                 mine ? (

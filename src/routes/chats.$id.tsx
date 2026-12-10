@@ -1,8 +1,11 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { Send } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { FalconSignIn } from "@/components/falcon-sign-in";
 import { ScreenHeader } from "@/components/widgets";
-import { buyerFollowUp, clockTime, replyFor, sellerFor } from "@/lib/market/catalog";
+import { clockTime } from "@/lib/market/catalog";
+import { getThreadDetailServer, sendThreadMessageServer } from "@/lib/market/marketplace-api";
 import { useMarket } from "@/lib/market/store";
 import { cn } from "@/lib/utils";
 
@@ -15,60 +18,101 @@ export const Route = createFileRoute("/chats/$id")({
 
 const QUICK = ["Is this still available?", "What's your last price?", "Can we meet today?"];
 
+type ThreadDetail = NonNullable<Awaited<ReturnType<typeof getThreadDetailServer>>>;
+
 function ThreadPage() {
   const { id } = Route.useParams();
   const { draft } = Route.useSearch();
-  const thread = useMarket((state) => state.threads.find((item) => item.id === id));
-  const listing = useMarket((state) =>
-    state.listings.find((item) => item.id === thread?.listingId),
-  );
-  const profile = useMarket((state) => state.profile);
-  const sendMessage = useMarket((state) => state.sendMessage);
-  const markRead = useMarket((state) => state.markRead);
+  const viewer = useMarket((state) => state.viewer);
+
+  const [detail, setDetail] = useState<ThreadDetail | null>(null);
+  const [loading, setLoading] = useState(true);
   const [text, setText] = useState(draft);
+  const [sending, setSending] = useState(false);
   const end = useRef<HTMLDivElement>(null);
-  const replyTimer = useRef<number | null>(null);
+
+  const load = useCallback(async () => {
+    if (!viewer.userId) {
+      setLoading(false);
+      return;
+    }
+    try {
+      const res = await getThreadDetailServer({ data: { id } });
+      setDetail(res);
+      await useMarket.getState().hydratePlatform();
+    } catch {
+      setDetail(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [id, viewer.userId]);
 
   useEffect(() => {
-    markRead(id);
-  }, [id, markRead, thread?.messages.length]);
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!viewer.userId) return;
+    const timer = window.setInterval(() => {
+      void getThreadDetailServer({ data: { id } })
+        .then((res) => {
+          if (res) setDetail(res);
+        })
+        .catch(() => undefined);
+    }, 6000);
+    return () => window.clearInterval(timer);
+  }, [id, viewer.userId]);
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [thread?.messages.length]);
+  }, [detail?.thread.messages.length]);
 
-  useEffect(() => {
-    return () => {
-      if (replyTimer.current) window.clearTimeout(replyTimer.current);
-    };
-  }, []);
+  if (viewer.loaded && !viewer.userId) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-10">
+        <ScreenHeader title="Chat" />
+        <p className="mt-4 mb-4 text-sm text-muted">Sign in to view this conversation.</p>
+        <FalconSignIn />
+      </div>
+    );
+  }
 
-  if (!thread || !listing) {
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-3xl">
+        <ScreenHeader title="Chat" />
+        <p className="px-4 py-10 text-center text-sm text-muted">Loading messages…</p>
+      </div>
+    );
+  }
+
+  if (!detail || !detail.listing) {
     return (
       <div className="mx-auto max-w-3xl">
         <ScreenHeader title="Chat" />
         <p className="px-4 py-10 text-center text-sm font-semibold text-muted">
-          This chat is gone.
+          This conversation is unavailable.
         </p>
       </div>
     );
   }
 
-  const seller = sellerFor(thread.sellerId, profile);
-  const name = thread.peerName ?? (listing.sellerId === "me" ? "Buyer" : seller.name);
-  const mine = listing.sellerId === "me";
+  const { thread, listing } = detail;
+  const name = thread.peerName || "Falcon User";
 
-  const send = (body: string) => {
+  const send = async (body: string) => {
     const value = body.trim();
-    if (!value) return;
-    sendMessage(thread.id, value, "me");
-    setText("");
-    const reply = mine ? buyerFollowUp(value, listing) : replyFor(value, listing);
-    if (replyTimer.current) window.clearTimeout(replyTimer.current);
-    replyTimer.current = window.setTimeout(() => {
-      sendMessage(thread.id, reply, "them");
-      markRead(thread.id);
-    }, 700);
+    if (!value || sending) return;
+    setSending(true);
+    try {
+      await sendThreadMessageServer({ data: { threadId: thread.id, body: value } });
+      setText("");
+      await load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not send message");
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -94,7 +138,7 @@ function ThreadPage() {
           <img src={listing.images[0]} alt="" className="size-10 rounded-control object-cover" />
         ) : (
           <span className="grid size-10 place-items-center rounded-control bg-brand-soft text-xs font-bold text-navy">
-            Job
+            Ad
           </span>
         )}
         <span className="min-w-0">
@@ -141,7 +185,8 @@ function ThreadPage() {
           <button
             key={prompt}
             type="button"
-            onClick={() => send(prompt)}
+            disabled={sending}
+            onClick={() => void send(prompt)}
             className="h-9 shrink-0 rounded-full border border-line bg-surface px-3 text-xs font-semibold text-navy hover:bg-brand-soft"
           >
             {prompt}
@@ -152,7 +197,7 @@ function ThreadPage() {
         className="safe-bottom flex items-center gap-2 border-t border-line bg-paper/95 px-3 py-2 backdrop-blur-md"
         onSubmit={(event) => {
           event.preventDefault();
-          send(text);
+          void send(text);
         }}
       >
         <input
@@ -163,6 +208,7 @@ function ThreadPage() {
         />
         <button
           type="submit"
+          disabled={sending}
           aria-label="Send"
           className="grid size-11 place-items-center rounded-control bg-navy text-surface"
         >

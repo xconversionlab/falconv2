@@ -19,13 +19,12 @@ import {
   MessageCircle,
   Minus,
   Plus,
-  RotateCcw,
   Settings,
   Shield,
   ShoppingCart,
   Trash2,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AgencyPanel } from "@/components/agency-panel";
 import { FalconSignIn } from "@/components/falcon-sign-in";
@@ -40,6 +39,17 @@ import {
   postedAgo,
   type Order,
 } from "@/lib/market/catalog";
+import { useT } from "@/lib/market/i18n";
+import {
+  listThreadsServer,
+  updateProfileServer,
+} from "@/lib/market/marketplace-api";
+import {
+  addToPremiumCartServer,
+  cancelSubscriptionServer,
+  simulatePremiumCheckoutServer,
+  updatePremiumCartQtyServer,
+} from "@/lib/market/premium-api";
 import { unreadTotal, useMarket } from "@/lib/market/store";
 import { cn } from "@/lib/utils";
 
@@ -85,17 +95,18 @@ const row =
 
 function AccountPage() {
   const { section } = Route.useSearch();
+  const { t } = useT();
   const profile = useMarket((s) => s.profile);
+  const viewer = useMarket((s) => s.viewer);
   const city = useMarket((s) => s.city);
   const saved = useMarket((s) => s.saved.length);
   const savedProperties = useMarket((s) => s.savedProperties.length);
   const visits = useMarket((s) => s.siteVisits.filter((v) => v.status === "scheduled").length);
   const threads = useMarket((s) => s.threads);
-  const cartCount = useMarket((s) => s.cart.reduce((sum, item) => sum + item.qty, 0));
+  const cart = useMarket((s) => s.cart);
   const subscriptions = useMarket((s) => s.subscriptions.filter((sub) => sub.status === "active"));
-  const localAgency = useMarket((s) => s.localAgency);
-  const reset = useMarket((s) => s.reset);
-  const unread = unreadTotal(threads);
+  const cartCount = cart.length ? cart.reduce((sum, item) => sum + item.qty, 0) : viewer.cartCount;
+  const unread = unreadTotal(threads, viewer.unreadCount);
 
   const activeLabel = options.find((o) => o.section === section)?.label;
 
@@ -113,7 +124,7 @@ function AccountPage() {
         </Link>
         <span className="text-lg font-extrabold tracking-tight text-navy">Falcon</span>
         <span className="ml-auto text-xs font-semibold text-muted">
-          {activeLabel ?? "Account"}
+          {activeLabel ?? t("account")}
         </span>
       </header>
 
@@ -122,64 +133,65 @@ function AccountPage() {
         <section className="rounded-card border border-line bg-surface p-5 card-elevated">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div className="flex items-center gap-3.5">
-              <Avatar name={profile.name || "Riya"} />
+              <Avatar name={profile.name || "Falcon Member"} />
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-lg font-bold text-ink md:text-xl">{profile.name}</h1>
+                  <h1 className="text-lg font-bold text-ink md:text-xl">
+                    {profile.name || (viewer.userId ? "Falcon Member" : "Guest Visitor")}
+                  </h1>
                   {subscriptions.length > 0 ? (
                     <span className="text-xs font-semibold text-navy">
                       · {subscriptions[0].name}
                     </span>
                   ) : null}
-                  {localAgency.status === "approved" ? (
-                    <span className="text-xs font-semibold text-brand">
-                      · {localAgency.tier}
-                    </span>
+                  {viewer.verified ? (
+                    <span className="text-xs font-semibold text-brand">· {t("verified")}</span>
                   ) : null}
                 </div>
                 <p className="mt-0.5 text-xs text-muted">
-                  {profile.area}, {city} · Active Falcon member
+                  {profile.area ? `${profile.area}, ` : ""}
+                  {profile.city || city} · {viewer.userId ? viewer.tier : "Sign in to sync data"}
                 </p>
               </div>
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <Link
-                to="/admin"
-                className={cn(
-                  press,
-                  "inline-flex min-h-10 items-center gap-1.5 rounded-control border border-navy/30 bg-brand-soft px-3.5 text-xs font-semibold text-navy",
-                )}
-              >
-                <Shield className="size-4" />
-                Super Admin Console
-              </Link>
-              <button
-                type="button"
-                onClick={() => {
-                  reset();
-                  toast.success("Prototype sample data restored");
-                }}
-                className={cn(
-                  press,
-                  "inline-flex min-h-10 items-center gap-1.5 rounded-control border border-line bg-surface px-3.5 text-xs font-semibold text-muted hover:text-ink",
-                )}
-              >
-                <RotateCcw className="size-3.5" />
-                Reset sample data
-              </button>
+              {viewer.isAdmin ? (
+                <Link
+                  to="/admin"
+                  className={cn(
+                    press,
+                    "inline-flex min-h-10 items-center gap-1.5 rounded-control border border-navy/30 bg-brand-soft px-3.5 text-xs font-semibold text-navy",
+                  )}
+                >
+                  <Shield className="size-4" />
+                  Super Admin Console
+                </Link>
+              ) : null}
+              {!viewer.userId ? (
+                <Link
+                  to="/account"
+                  search={{ section: "session" }}
+                  className={cn(
+                    press,
+                    "inline-flex min-h-10 items-center gap-1.5 rounded-control bg-navy px-4 text-xs font-semibold text-surface",
+                  )}
+                >
+                  {t("signIn")}
+                </Link>
+              ) : null}
             </div>
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-4 sm:grid-cols-4">
             <Link to="/saved" className="rounded-control bg-paper px-3 py-2.5 hover:bg-brand-soft">
-              <p className="text-xs text-muted">Saved items</p>
+              <p className="text-xs text-muted">{t("saved")}</p>
               <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-ink">
                 {saved + savedProperties}
               </p>
             </Link>
             <Link to="/chats" className="rounded-control bg-paper px-3 py-2.5 hover:bg-brand-soft">
-              <p className="text-xs text-muted">Unread chats</p>
+              <p className="text-xs text-muted">{t("messages")}</p>
               <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-ink">
                 {unread}
               </p>
@@ -198,7 +210,7 @@ function AccountPage() {
               search={{ section: "cart" }}
               className="rounded-control bg-paper px-3 py-2.5 hover:bg-brand-soft"
             >
-              <p className="text-xs text-muted">Cart items</p>
+              <p className="text-xs text-muted">{t("cart")}</p>
               <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-ink">
                 {cartCount}
               </p>
@@ -215,27 +227,29 @@ function AccountPage() {
               </p>
               <Link className={row} to="/sell" search={{ edit: "" }}>
                 <Camera className="size-4 text-navy" />
-                Start selling
+                {t("postAd")}
                 <ChevronRight className="ml-auto size-4 text-muted" />
               </Link>
               <Link className={row} to="/ads">
                 <ClipboardList className="size-4 text-navy" />
-                My ads
+                {t("myAds")}
                 <ChevronRight className="ml-auto size-4 text-muted" />
               </Link>
               <Link className={row} to="/saved">
                 <Heart className="size-4 text-navy" />
-                Wishlist
-                <span className="ml-auto font-mono text-xs text-muted tabular-nums">{saved}</span>
+                {t("saved")}
+                <span className="ml-auto font-mono text-xs text-muted tabular-nums">
+                  {saved + savedProperties}
+                </span>
               </Link>
               <Link className={row} to="/real-estate">
                 <Building2 className="size-4 text-navy" />
-                Real Estate & Brokers
+                {t("realEstate")}
                 <ChevronRight className="ml-auto size-4 text-muted" />
               </Link>
               <Link className={row} to="/chats">
                 <MessageCircle className="size-4 text-navy" />
-                Messages
+                {t("messages")}
                 <span className="ml-auto font-mono text-xs text-navy tabular-nums">
                   {unread || ""}
                 </span>
@@ -271,11 +285,13 @@ function AccountPage() {
                   </Link>
                 );
               })}
-              <Link className={row} to="/admin">
-                <Shield className="size-4 text-navy" />
-                Super Admin Dashboard
-                <ChevronRight className="ml-auto size-4 text-muted" />
-              </Link>
+              {viewer.isAdmin ? (
+                <Link className={row} to="/admin">
+                  <Shield className="size-4 text-navy" />
+                  Super Admin Dashboard
+                  <ChevronRight className="ml-auto size-4 text-muted" />
+                </Link>
+              ) : null}
             </div>
 
             <InstallCard />
@@ -322,16 +338,29 @@ function AccountPage() {
                         {visits} upcoming property walkthroughs scheduled.
                       </p>
                     </Link>
-                    <Link
-                      to="/admin"
-                      className="rounded-card border border-line bg-paper p-4 hover:border-navy"
-                    >
-                      <Shield className="size-5 text-navy" />
-                      <p className="mt-2 font-bold text-ink">Super Admin Console</p>
-                      <p className="mt-0.5 text-xs text-muted">
-                        Approve agencies, verify RERA properties & configure fees.
-                      </p>
-                    </Link>
+                    {viewer.isAdmin ? (
+                      <Link
+                        to="/admin"
+                        className="rounded-card border border-line bg-paper p-4 hover:border-navy"
+                      >
+                        <Shield className="size-5 text-navy" />
+                        <p className="mt-2 font-bold text-ink">Super Admin Console</p>
+                        <p className="mt-0.5 text-xs text-muted">
+                          Approve agencies, verify properties & configure fees.
+                        </p>
+                      </Link>
+                    ) : (
+                      <Link
+                        to="/ads"
+                        className="rounded-card border border-line bg-paper p-4 hover:border-navy"
+                      >
+                        <ClipboardList className="size-5 text-navy" />
+                        <p className="mt-2 font-bold text-ink">Manage My Listings</p>
+                        <p className="mt-0.5 text-xs text-muted">
+                          Edit ads, mark sold, bump to top or purchase a boost.
+                        </p>
+                      </Link>
+                    )}
                   </div>
                 </div>
                 <ProfileSettings />
@@ -361,21 +390,32 @@ function AccountPage() {
 }
 
 function SectionContent({ section }: { section: Exclude<Section, "agency"> }) {
-  const threads = useMarket((s) => s.threads);
+  const { t } = useT();
   const language = useMarket((s) => s.language);
   const setLanguage = useMarket((s) => s.setLanguage);
   const cart = useMarket((s) => s.cart);
   const orders = useMarket((s) => s.orders);
   const subscriptions = useMarket((s) => s.subscriptions);
-  const addToCart = useMarket((s) => s.addToCart);
-  const updateCartQty = useMarket((s) => s.updateCartQty);
-  const removeFromCart = useMarket((s) => s.removeFromCart);
-  const checkout = useMarket((s) => s.checkout);
-  const cancelSubscription = useMarket((s) => s.cancelSubscription);
+  const viewer = useMarket((s) => s.viewer);
+  const siteVisits = useMarket((s) => s.siteVisits);
 
   const { user, isPending } = useCurrentUserState();
   const [working, setWorking] = useState(false);
   const [payMethod, setPayMethod] = useState<Order["paymentMethod"]>("Simulated UPI");
+  const [unreadThreads, setUnreadThreads] = useState<Array<{ id: string; unread: number; listingTitle: string }>>([]);
+
+  useEffect(() => {
+    if (section !== "notifications" || !viewer.userId) return;
+    listThreadsServer()
+      .then((rows) => {
+        setUnreadThreads(
+          rows
+            .filter((th) => th.unread > 0)
+            .map((th) => ({ id: th.id, unread: th.unread, listingTitle: th.listingTitle })),
+        );
+      })
+      .catch(() => undefined);
+  }, [section, viewer.userId]);
 
   if (section === "settings") return <ProfileSettings />;
 
@@ -385,33 +425,48 @@ function SectionContent({ section }: { section: Exclude<Section, "agency"> }) {
         <p className="font-semibold text-navy">Marketplace & Real Estate Safety</p>
         <p>Meet in a well-lit public spot and inspect electronics or vehicles thoroughly before paying.</p>
         <p>Never share an OTP or pay an unverified advance before physically inspecting a product.</p>
-        <p>For Real Estate, verify the RERA registration number shown on the property page with your assigned broker.</p>
-        <p>Falcon Agency partners can only source or quote deals on behalf of Falcon after approval.</p>
+        <p>For Real Estate, verify the property title and RERA details shown on the listing before transferring deposits.</p>
+        <p>Falcon Agency partners can only source or quote deals on behalf of Falcon after Admin approval.</p>
       </div>
     );
   }
 
   if (section === "notifications") {
-    const unreadThreads = threads.filter((t) => t.unread > 0);
+    const upcomingVisits = siteVisits.filter((v) => v.status === "scheduled");
     return (
       <div className="overflow-hidden rounded-card border border-line bg-surface">
-        {unreadThreads.length ? (
-          unreadThreads.map((t) => (
-            <Link
-              key={t.id}
-              to="/chats/$id"
-              params={{ id: t.id }}
-              search={{ draft: "" }}
-              className={row}
-            >
-              <Bell className="size-4 text-navy" />
-              <span>{t.unread} unread message(s) in chat thread</span>
-              <ChevronRight className="ml-auto size-4 text-muted" />
-            </Link>
-          ))
-        ) : (
+        {unreadThreads.map((th) => (
+          <Link
+            key={th.id}
+            to="/chats/$id"
+            params={{ id: th.id }}
+            search={{ draft: "" }}
+            className={row}
+          >
+            <Bell className="size-4 text-navy" />
+            <span>
+              {th.unread} unread message(s) on {th.listingTitle}
+            </span>
+            <ChevronRight className="ml-auto size-4 text-muted" />
+          </Link>
+        ))}
+        {upcomingVisits.map((v) => (
+          <Link
+            key={v.id}
+            to="/property/$id"
+            params={{ id: v.propertyId }}
+            className={row}
+          >
+            <CalendarClock className="size-4 text-navy" />
+            <span>
+              Site visit scheduled: {v.propertyTitle} ({v.date} · {v.slot})
+            </span>
+            <ChevronRight className="ml-auto size-4 text-muted" />
+          </Link>
+        ))}
+        {unreadThreads.length === 0 && upcomingVisits.length === 0 ? (
           <p className="p-5 text-sm text-muted">You are all caught up.</p>
-        )}
+        ) : null}
       </div>
     );
   }
@@ -419,22 +474,20 @@ function SectionContent({ section }: { section: Exclude<Section, "agency"> }) {
   if (section === "language") {
     return (
       <div className="rounded-card border border-line bg-surface p-5">
-        <p className="text-sm font-semibold text-ink">Preferred interface language</p>
-        <p className="mt-1 text-xs text-muted">
-          Saved on this device. Secondary copy labels switch between English and हिन्दी.
-        </p>
+        <p className="text-sm font-semibold text-ink">{t("languageTitle")}</p>
+        <p className="mt-1 text-xs text-muted">{t("languageSaved")}</p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           {(
             [
-              { id: "en", label: "English", sub: "Default workspace language" },
-              { id: "hi", label: "हिन्दी (Hindi)", sub: "Prototype locale toggle" },
+              { id: "en", label: "English", sub: "Primary interface language" },
+              { id: "hi", label: "हिन्दी (Hindi)", sub: "हिन्दी इंटरफ़ेस भाषा" },
             ] as const
           ).map((lang) => (
             <button
               key={lang.id}
               type="button"
-              onClick={() => {
-                setLanguage(lang.id);
+              onClick={async () => {
+                await setLanguage(lang.id);
                 toast.success(`Language set to ${lang.label}`);
               }}
               className={cn(
@@ -465,7 +518,7 @@ function SectionContent({ section }: { section: Exclude<Section, "agency"> }) {
           </div>
         ) : !authEnabled ? (
           <div className="rounded-card border border-line bg-surface p-5 text-sm text-muted">
-            Database sign-in is disabled on this environment; using local prototype session.
+            Authentication provider is not enabled on this deployment.
           </div>
         ) : !user ? (
           <FalconSignIn />
@@ -489,6 +542,7 @@ function SectionContent({ section }: { section: Exclude<Section, "agency"> }) {
                 setWorking(true);
                 try {
                   await signOut();
+                  await useMarket.getState().hydratePlatform();
                   toast.success("Signed out");
                 } catch {
                   toast.error("Sign-out failed");
@@ -497,10 +551,19 @@ function SectionContent({ section }: { section: Exclude<Section, "agency"> }) {
                 }
               }}
             >
-              Sign out
+              {t("signOut")}
             </button>
           </div>
         )}
+      </div>
+    );
+  }
+
+  if (!viewer.userId) {
+    return (
+      <div className="space-y-4 rounded-card border border-line bg-surface p-5">
+        <p className="text-sm font-semibold text-ink">Sign in to manage plans, cart, and billing</p>
+        <FalconSignIn />
       </div>
     );
   }
@@ -516,7 +579,7 @@ function SectionContent({ section }: { section: Exclude<Section, "agency"> }) {
             <ShoppingCart className="mx-auto size-8 text-muted" />
             <p className="mt-2 text-sm font-bold text-ink">Your cart is empty</p>
             <p className="mt-1 text-xs text-muted">
-              Add an Elite package, business plan, or Featured Boost to test checkout.
+              Add an Elite package, business plan, or Featured Boost to test simulated checkout.
             </p>
             <Link
               to="/premium"
@@ -539,8 +602,21 @@ function SectionContent({ section }: { section: Exclude<Section, "agency"> }) {
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
+                      disabled={working}
                       aria-label="Decrease quantity"
-                      onClick={() => updateCartQty(item.id, item.qty - 1)}
+                      onClick={async () => {
+                        setWorking(true);
+                        try {
+                          await updatePremiumCartQtyServer({
+                            data: { id: item.id, qty: item.qty - 1 },
+                          });
+                          await useMarket.getState().refreshPremium();
+                        } catch (err) {
+                          toast.error(err instanceof Error ? err.message : "Failed to update cart");
+                        } finally {
+                          setWorking(false);
+                        }
+                      }}
                       className="grid size-8 place-items-center rounded-control border border-line"
                     >
                       <Minus className="size-3.5" />
@@ -550,16 +626,40 @@ function SectionContent({ section }: { section: Exclude<Section, "agency"> }) {
                     </span>
                     <button
                       type="button"
+                      disabled={working || item.planId === "featured-boost"}
                       aria-label="Increase quantity"
-                      onClick={() => updateCartQty(item.id, item.qty + 1)}
-                      className="grid size-8 place-items-center rounded-control border border-line"
+                      onClick={async () => {
+                        setWorking(true);
+                        try {
+                          await updatePremiumCartQtyServer({
+                            data: { id: item.id, qty: item.qty + 1 },
+                          });
+                          await useMarket.getState().refreshPremium();
+                        } catch (err) {
+                          toast.error(err instanceof Error ? err.message : "Failed to update cart");
+                        } finally {
+                          setWorking(false);
+                        }
+                      }}
+                      className="grid size-8 place-items-center rounded-control border border-line disabled:opacity-40"
                     >
                       <Plus className="size-3.5" />
                     </button>
                     <button
                       type="button"
+                      disabled={working}
                       aria-label="Remove item"
-                      onClick={() => removeFromCart(item.id)}
+                      onClick={async () => {
+                        setWorking(true);
+                        try {
+                          await updatePremiumCartQtyServer({ data: { id: item.id, qty: 0 } });
+                          await useMarket.getState().refreshPremium();
+                        } catch (err) {
+                          toast.error(err instanceof Error ? err.message : "Failed to remove item");
+                        } finally {
+                          setWorking(false);
+                        }
+                      }}
                       className="grid size-8 place-items-center text-muted hover:text-ink"
                     >
                       <Trash2 className="size-4" />
@@ -601,9 +701,20 @@ function SectionContent({ section }: { section: Exclude<Section, "agency"> }) {
             </div>
             <button
               type="button"
-              onClick={() => {
-                const ord = checkout(payMethod);
-                if (ord) toast.success(`Simulated order paid · ${ord.id}`);
+              disabled={working}
+              onClick={async () => {
+                setWorking(true);
+                try {
+                  const res = await simulatePremiumCheckoutServer({
+                    data: { paymentMethod: payMethod },
+                  });
+                  await useMarket.getState().hydratePlatform();
+                  toast.success(`Simulated checkout recorded · ${res.order.id}`);
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Checkout failed");
+                } finally {
+                  setWorking(false);
+                }
               }}
               className={cn(
                 press,
@@ -612,6 +723,9 @@ function SectionContent({ section }: { section: Exclude<Section, "agency"> }) {
             >
               Simulate Checkout · {formatInr(total)}
             </button>
+            <p className="mt-2 text-center text-[11px] text-muted">
+              Simulated Checkout — No real payment is processed or charged.
+            </p>
           </>
         )}
       </div>
@@ -622,59 +736,79 @@ function SectionContent({ section }: { section: Exclude<Section, "agency"> }) {
     return (
       <div className="space-y-4">
         <div className="rounded-card border border-line bg-surface p-5">
-          <h3 className="text-sm font-bold text-ink">Active Subscriptions</h3>
-          <div className="mt-3 divide-y divide-line">
-            {subscriptions.map((sub) => (
-              <div key={sub.id} className="flex items-center justify-between py-2.5 text-sm">
-                <div>
-                  <p className="font-semibold text-ink">{sub.name}</p>
-                  <p className="text-xs text-muted">
-                    {formatInr(sub.price)} {sub.cadence} ·{" "}
-                    {sub.status === "active" ? `Renews ${sub.renewsOn}` : "Cancelled"}
-                  </p>
+          <h3 className="text-sm font-bold text-ink">Subscriptions</h3>
+          {subscriptions.length === 0 ? (
+            <p className="mt-2 text-xs text-muted">No subscriptions yet.</p>
+          ) : (
+            <div className="mt-3 divide-y divide-line">
+              {subscriptions.map((sub) => (
+                <div key={sub.id} className="flex items-center justify-between py-2.5 text-sm">
+                  <div>
+                    <p className="font-semibold text-ink">{sub.name}</p>
+                    <p className="text-xs text-muted">
+                      {formatInr(sub.price)} {sub.cadence} ·{" "}
+                      {sub.status === "active" ? `Renews ${sub.renewsOn}` : "Cancelled"}
+                    </p>
+                  </div>
+                  {sub.status === "active" ? (
+                    <button
+                      type="button"
+                      disabled={working}
+                      onClick={async () => {
+                        setWorking(true);
+                        try {
+                          await cancelSubscriptionServer({ data: { id: sub.id } });
+                          await useMarket.getState().hydratePlatform();
+                          toast("Subscription cancelled");
+                        } catch (err) {
+                          toast.error(err instanceof Error ? err.message : "Could not cancel");
+                        } finally {
+                          setWorking(false);
+                        }
+                      }}
+                      className="rounded-control border border-line px-3 py-1.5 text-xs font-semibold text-muted hover:text-ink"
+                    >
+                      Cancel
+                    </button>
+                  ) : (
+                    <span className="text-xs font-semibold text-muted">Cancelled</span>
+                  )}
                 </div>
-                {sub.status === "active" ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      cancelSubscription(sub.id);
-                      toast("Subscription cancelled");
-                    }}
-                    className="rounded-control border border-line px-3 py-1.5 text-xs font-semibold text-muted hover:text-ink"
-                  >
-                    Cancel
-                  </button>
-                ) : (
-                  <span className="text-xs font-semibold text-muted">Cancelled</span>
-                )}
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="rounded-card border border-line bg-surface p-5">
           <h3 className="text-sm font-bold text-ink">Simulated GST Invoices</h3>
-          <div className="mt-3 divide-y divide-line">
-            {orders.map((ord) => (
-              <div key={ord.id} className="flex items-center justify-between gap-3 py-3 text-sm">
-                <div>
-                  <p className="font-mono text-xs font-bold text-ink">{ord.id}</p>
-                  <p className="text-xs text-muted">
-                    {ord.items.map((i) => i.title).join(", ")} · {ord.paymentMethod} ·{" "}
-                    {postedAgo(ord.createdAt)}
-                  </p>
+          {orders.length === 0 ? (
+            <p className="mt-2 text-xs text-muted">No orders placed yet.</p>
+          ) : (
+            <div className="mt-3 divide-y divide-line">
+              {orders.map((ord) => (
+                <div key={ord.id} className="flex items-center justify-between gap-3 py-3 text-sm">
+                  <div>
+                    <p className="font-mono text-xs font-bold text-ink">{ord.id}</p>
+                    <p className="text-xs text-muted">
+                      {ord.items.map((i) => i.title).join(", ")} · {ord.paymentMethod} ·{" "}
+                      {postedAgo(ord.createdAt)}
+                    </p>
+                  </div>
+                  <span className="font-mono font-bold tabular-nums text-ink">
+                    {formatInr(ord.total)}
+                  </span>
                 </div>
-                <span className="font-mono font-bold tabular-nums text-ink">
-                  {formatInr(ord.total)}
-                </span>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     );
   }
 
+  const activeSubIds = new Set(
+    subscriptions.filter((s) => s.status === "active").map((s) => s.planId),
+  );
   const filteredPlans =
     section === "buyer"
       ? PREMIUM_PLANS.filter((p) => p.id === "elite-buyer")
@@ -684,64 +818,106 @@ function SectionContent({ section }: { section: Exclude<Section, "agency"> }) {
 
   return (
     <div className="space-y-4">
-      {filteredPlans.map((plan) => (
-        <div key={plan.id} className="rounded-card border border-line bg-surface p-5">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h3 className="text-base font-bold text-ink">{plan.name}</h3>
-              <p className="mt-0.5 text-xs text-muted">{plan.audience}</p>
+      {filteredPlans.map((plan) => {
+        const active = activeSubIds.has(plan.id);
+        const inCart = cart.some((c) => c.planId === plan.id);
+        return (
+          <div key={plan.id} className="rounded-card border border-line bg-surface p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-ink">{plan.name}</h3>
+                <p className="mt-0.5 text-xs text-muted">{plan.audience}</p>
+              </div>
+              <p className="font-mono text-xl font-bold tabular-nums text-navy">
+                {formatInr(plan.price)}
+                <span className="block text-right font-sans text-[11px] font-normal text-muted">
+                  {plan.cadence}
+                </span>
+              </p>
             </div>
-            <p className="font-mono text-xl font-bold tabular-nums text-navy">
-              {formatInr(plan.price)}
-              <span className="block text-right font-sans text-[11px] font-normal text-muted">
-                {plan.cadence}
-              </span>
-            </p>
-          </div>
-          <ul className="mt-3 space-y-1.5 text-xs text-ink">
-            {plan.features.map((f) => (
-              <li key={f} className="flex items-center gap-2">
-                <Check className="size-3.5 text-brand" />
-                {f}
-              </li>
-            ))}
-          </ul>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                addToCart(plan.id);
-                toast.success(`${plan.name} added to cart`);
-              }}
-              className={cn(
-                press,
-                "min-h-10 rounded-control bg-navy px-4 text-xs font-semibold text-surface",
+            <ul className="mt-3 space-y-1.5 text-xs text-ink">
+              {plan.features.map((f) => (
+                <li key={f} className="flex items-center gap-2">
+                  <Check className="size-3.5 text-brand" />
+                  {f}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {active ? (
+                <span className="inline-flex min-h-10 items-center rounded-control border border-navy bg-brand-soft px-4 text-xs font-semibold text-navy">
+                  Active plan
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={working || inCart}
+                  onClick={async () => {
+                    setWorking(true);
+                    try {
+                      await addToPremiumCartServer({ data: { planId: plan.id } });
+                      await useMarket.getState().refreshPremium();
+                      toast.success(`${plan.name} added to cart`);
+                    } catch (err) {
+                      toast.error(err instanceof Error ? err.message : "Could not add plan");
+                    } finally {
+                      setWorking(false);
+                    }
+                  }}
+                  className={cn(
+                    press,
+                    "min-h-10 rounded-control bg-navy px-4 text-xs font-semibold text-surface disabled:opacity-50",
+                  )}
+                >
+                  {inCart ? "In Cart" : "Add to cart"}
+                </button>
               )}
-            >
-              Add to cart
-            </button>
-            <Link
-              to="/premium"
-              className="inline-flex min-h-10 items-center rounded-control border border-line px-4 text-xs font-semibold text-ink"
-            >
-              Compare all plans
-            </Link>
+              <Link
+                to="/premium"
+                className="inline-flex min-h-10 items-center rounded-control border border-line px-4 text-xs font-semibold text-ink"
+              >
+                Compare all plans
+              </Link>
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
 
 function ProfileSettings() {
   const profile = useMarket((s) => s.profile);
+  const viewer = useMarket((s) => s.viewer);
   const setProfile = useMarket((s) => s.setProfile);
+  const [saving, setSaving] = useState(false);
+
   return (
     <form
       className="space-y-4 rounded-card border border-line bg-surface p-5"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
-        toast.success("Profile saved on this device");
+        if (!viewer.userId) {
+          toast.error("Please sign in to save your profile to the database");
+          return;
+        }
+        setSaving(true);
+        try {
+          await updateProfileServer({
+            data: {
+              name: profile.name.trim() || "Falcon Member",
+              phone: profile.phone.trim(),
+              city: profile.city || "Mumbai",
+              area: profile.area.trim(),
+            },
+          });
+          await useMarket.getState().hydratePlatform();
+          toast.success("Profile saved to your account");
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : "Could not save profile");
+        } finally {
+          setSaving(false);
+        }
       }}
     >
       <h3 className="text-base font-bold text-ink">Marketplace & Contact Details</h3>
@@ -751,7 +927,8 @@ function ProfileSettings() {
             className={fieldClass}
             value={profile.name}
             onChange={(e) => setProfile({ name: e.target.value })}
-            maxLength={40}
+            maxLength={60}
+            required
           />
         </Field>
         <Field label="Phone">
@@ -760,7 +937,7 @@ function ProfileSettings() {
             value={profile.phone}
             onChange={(e) => setProfile({ phone: e.target.value })}
             inputMode="tel"
-            maxLength={16}
+            maxLength={20}
           />
         </Field>
         <Field label="City">
@@ -779,20 +956,25 @@ function ProfileSettings() {
             className={fieldClass}
             value={profile.area}
             onChange={(e) => setProfile({ area: e.target.value })}
-            maxLength={40}
+            maxLength={80}
           />
         </Field>
       </div>
-      <div className="flex items-center justify-between gap-3 pt-1">
-        <p className="text-xs text-muted">Saved locally for prototype listings and site visits.</p>
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <p className="text-xs text-muted">
+          {viewer.userId
+            ? "Synced with your Falcon account database."
+            : "Sign in first to persist contact details."}
+        </p>
         <button
           type="submit"
+          disabled={saving}
           className={cn(
             press,
             "min-h-11 rounded-control bg-navy px-5 text-sm font-semibold text-surface",
           )}
         >
-          Save details
+          {saving ? "Saving…" : "Save details"}
         </button>
       </div>
     </form>

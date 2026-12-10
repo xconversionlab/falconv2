@@ -8,21 +8,25 @@ import {
   Heart,
   MapPin,
   Search,
-  ShieldCheck,
 } from "lucide-react";
 import { ListingGrid } from "@/components/listing-card";
 import { CategoryIcon, PriceTag, press } from "@/components/widgets";
 import { ALL_CITY, CATEGORIES, queryListings, type Listing } from "@/lib/market/catalog";
+import { useT } from "@/lib/market/i18n";
 import { MEDIA } from "@/lib/market/media";
 import { useMarket } from "@/lib/market/store";
 
 export const Route = createFileRoute("/")({ component: HomePage });
 
 function HomePage() {
+  const { t } = useT();
   const city = useMarket((state) => state.city);
   const listings = useMarket((state) => state.listings);
   const reported = useMarket((state) => state.reported);
+  const saved = useMarket((state) => state.saved);
+  const savedProperties = useMarket((state) => state.savedProperties);
   const properties = useMarket((state) => state.properties);
+  const hydrating = useMarket((state) => state.hydrating);
   const setLocationOpen = useMarket((state) => state.setLocationOpen);
 
   const board = listings.filter((listing) => !reported.includes(listing.id) && !listing.flagged);
@@ -35,10 +39,11 @@ function HomePage() {
     .filter((l) => l.featured || l.verifiedByAgency)
     .sort((a, b) => b.views - a.views)
     .slice(0, 6);
+  const totalSaved = saved.length + savedProperties.length;
 
   return (
     <div className="min-h-full">
-      {/* Mobile Header (compact <=15% sticky cap) */}
+      {/* Mobile Header */}
       <header className="sticky top-0 z-20 border-b border-line bg-surface/95 px-4 py-2.5 backdrop-blur-md md:hidden">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -74,7 +79,7 @@ function HomePage() {
             </Link>
             <Link
               to="/saved"
-              aria-label="Saved ads"
+              aria-label={t("saved")}
               className="grid size-11 place-items-center rounded-full text-ink"
             >
               <Heart className="size-5" />
@@ -89,9 +94,7 @@ function HomePage() {
           <div className="flex flex-col justify-between rounded-card border border-line bg-surface p-6 lg:col-span-7 lg:p-8">
             <div>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs font-semibold tracking-wide text-navy">
-                  Trusted commerce · Real estate · Partner network
-                </p>
+                <p className="text-xs font-semibold tracking-wide text-navy">{t("heroTag")}</p>
                 <button
                   type="button"
                   onClick={() => setLocationOpen(true)}
@@ -103,11 +106,10 @@ function HomePage() {
                 </button>
               </div>
               <h1 className="mt-3 max-w-2xl text-2xl font-extrabold tracking-tight text-ink sm:text-3xl lg:text-4xl">
-                Buy, sell, lease, and source across India with verified local trust.
+                {t("heroTitle")}
               </h1>
               <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-muted sm:text-base">
-                Pre-owned goods, RERA-listed properties, authorized Falcon Agency inspections, and
-                priority memberships in one unified platform.
+                {t("heroBody")}
               </p>
             </div>
 
@@ -129,10 +131,10 @@ function HomePage() {
               >
                 <Search className="size-4 shrink-0 text-navy" />
                 <span className="truncate">
-                  Search mobiles, 2 BHK flats, SUVs, laptops in {city}…
+                  {t("searchPlaceholder")} {city}…
                 </span>
                 <span className="ml-auto hidden text-xs font-semibold text-navy sm:inline">
-                  Advanced search
+                  {t("advancedSearch")}
                 </span>
               </Link>
 
@@ -140,26 +142,26 @@ function HomePage() {
                 <VerticalTile
                   to="/real-estate"
                   icon={<Building2 className="size-4 text-navy" />}
-                  title="Real Estate"
-                  meta={`${properties.length} properties`}
+                  title={t("realEstate")}
+                  meta={`${properties.length} listed`}
                 />
                 <VerticalTile
                   to="/agency"
                   icon={<Handshake className="size-4 text-navy" />}
-                  title="Falcon Agency"
+                  title={t("agency")}
                   meta="Partner desk"
                 />
                 <VerticalTile
                   to="/premium"
                   icon={<Crown className="size-4 text-navy" />}
-                  title="Premium Plans"
+                  title={t("premium")}
                   meta="Elite & Boosts"
                 />
                 <VerticalTile
-                  to="/admin"
-                  icon={<ShieldCheck className="size-4 text-navy" />}
-                  title="Admin Console"
-                  meta="Operations"
+                  to="/saved"
+                  icon={<Heart className="size-4 text-navy" />}
+                  title={t("saved")}
+                  meta={`${totalSaved} saved`}
                 />
               </div>
             </div>
@@ -171,20 +173,20 @@ function HomePage() {
           >
             <img
               src={MEDIA.estateModernVilla}
-              alt="Featured coastal residence in Mumbai"
+              alt="Featured coastal residence"
               referrerPolicy="no-referrer"
               className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-ink/85 via-ink/25 to-transparent" />
             <div className="absolute inset-x-0 bottom-0 p-6 text-surface">
               <p className="text-xs font-semibold text-brand-soft">
-                Falcon Real Estate · RERA Verified
+                Falcon Real Estate · OpenStreetMap
               </p>
               <h2 className="mt-1 text-xl font-bold tracking-tight">
                 Explore residential, commercial & land inventory
               </h2>
               <span className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-surface">
-                Open map discovery <ArrowRight className="size-4" />
+                {t("exploreMap")} <ArrowRight className="size-4" />
               </span>
             </div>
           </Link>
@@ -193,7 +195,7 @@ function HomePage() {
         {/* Categories */}
         <section>
           <div className="mb-3 flex items-baseline justify-between">
-            <h2 className="text-lg font-bold tracking-tight text-ink">Browse categories</h2>
+            <h2 className="text-lg font-bold tracking-tight text-ink">{t("browseCategories")}</h2>
             <Link
               to="/search"
               search={{
@@ -209,7 +211,7 @@ function HomePage() {
               }}
               className="text-xs font-semibold text-navy hover:underline"
             >
-              All India catalog
+              {t("allIndiaCatalog")}
             </Link>
           </div>
           <div className="grid grid-cols-5 gap-2 sm:grid-cols-10 sm:gap-3">
@@ -239,7 +241,7 @@ function HomePage() {
             <div className="mb-3 flex items-baseline justify-between">
               <div>
                 <h2 className="text-lg font-bold tracking-tight text-ink">
-                  Featured & agency-inspected
+                  {t("featuredInspected")}
                 </h2>
                 <p className="text-xs text-muted">
                   Priority placement and partner-verified stock
@@ -249,7 +251,7 @@ function HomePage() {
                 to="/premium"
                 className="text-xs font-semibold text-navy hover:underline whitespace-nowrap"
               >
-                Boost an ad
+                {t("boostAd")}
               </Link>
             </div>
             <div className="no-scrollbar flex gap-3.5 overflow-x-auto pb-2 lg:grid lg:grid-cols-6 lg:overflow-visible">
@@ -263,22 +265,34 @@ function HomePage() {
         {/* Fresh Local Listings */}
         <section>
           <SectionTitle
-            title={city === ALL_CITY ? "Fresh across India" : `Fresh in ${city}`}
+            title={city === ALL_CITY ? t("freshAcrossIndia") : `${t("freshIn")} ${city}`}
             count={local.length}
           />
-          {local.length ? (
+          {hydrating && local.length === 0 ? (
+            <div className="rounded-card border border-line bg-surface p-6 text-sm text-muted">
+              Loading marketplace listings…
+            </div>
+          ) : local.length ? (
             <ListingGrid items={local} />
           ) : (
-            <div className="rounded-card border border-line bg-surface p-6 text-sm text-muted">
-              No active ads in {city} yet.{" "}
-              <button
-                type="button"
-                onClick={() => setLocationOpen(true)}
-                className="font-semibold text-navy underline"
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-6 text-sm text-muted">
+              <span>
+                {t("noAdsCity")}{" "}
+                <button
+                  type="button"
+                  onClick={() => setLocationOpen(true)}
+                  className="font-semibold text-navy underline"
+                >
+                  {t("selectLocation")}
+                </button>
+              </span>
+              <Link
+                to="/sell"
+                search={{ edit: "" }}
+                className="inline-flex h-10 items-center rounded-control bg-navy px-4 text-xs font-semibold text-surface"
               >
-                Switch city
-              </button>{" "}
-              or browse listings further away below.
+                {t("postAd")}
+              </Link>
             </div>
           )}
         </section>
@@ -286,7 +300,7 @@ function HomePage() {
         {/* Further Away */}
         {away.length ? (
           <section>
-            <SectionTitle title="Available across other cities" count={away.length} />
+            <SectionTitle title={t("availableOtherCities")} count={away.length} />
             <ListingGrid items={away} />
           </section>
         ) : null}
@@ -301,7 +315,7 @@ function VerticalTile({
   title,
   meta,
 }: {
-  to: "/real-estate" | "/agency" | "/premium" | "/admin";
+  to: "/real-estate" | "/agency" | "/premium" | "/saved";
   icon: React.ReactNode;
   title: string;
   meta: string;

@@ -43,5 +43,29 @@ export const authMiddleware = createMiddleware({ type: "function" })
     // Reject scripted cross-site/sibling requests before touching per-user data.
     assertSameSiteRequest();
     const userId = await requireUserId(context.bearerToken);
-    return next({ context: { userId } });
+    return next({ context: { userId, bearerToken: context.bearerToken } });
+  });
+
+/**
+ * Optional auth middleware for public read endpoints (catalogs, property feeds)
+ * that return personalized save/ownership flags when signed in without failing
+ * for anonymous visitors.
+ */
+export const optionalAuthMiddleware = createMiddleware({ type: "function" })
+  .client(async ({ next }) => {
+    const { getBearerToken } = await import("./client");
+    return next({ sendContext: { bearerToken: getBearerToken() ?? undefined } });
+  })
+  .server(async ({ next, context }) => {
+    const { assertSameSiteRequest } = await import("./isolation.server");
+    const { resolveOptionalUserId } = await import("./verify.server");
+    assertSameSiteRequest();
+    const resolved = await resolveOptionalUserId(context.bearerToken);
+    return next({
+      context: {
+        userId: resolved.userId,
+        userEmail: resolved.email,
+        bearerToken: context.bearerToken,
+      },
+    });
   });

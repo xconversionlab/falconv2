@@ -95,3 +95,18 @@ export async function requireUserId(bearerToken?: string): Promise<string> {
   if (!user) throw new UnauthorizedError();
   return user.id;
 }
+
+/**
+ * Resolve optional caller identity for public-read endpoints without throwing.
+ * Never returns DEV_USER_ID when DATABASE_URL is set or auth is enabled.
+ */
+export async function resolveOptionalUserId(
+  bearerToken?: string,
+): Promise<{ userId: string | null; email: string | null }> {
+  if (!authConfigured && !gateIdentityEnabled()) {
+    if (databaseConfigured) return { userId: null, email: null };
+    return { userId: DEV_USER_ID, email: null };
+  }
+  const user = await getSessionUser(bearerToken);
+  return user ? { userId: user.id, email: user.email } : { userId: null, email: null };
+}

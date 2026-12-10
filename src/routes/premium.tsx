@@ -10,9 +10,11 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { FalconSignIn } from "@/components/falcon-sign-in";
 import { ScreenHeader, press } from "@/components/widgets";
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import {
   FEATURED_BOOST_PRODUCT,
   PREMIUM_PLANS,
@@ -21,6 +23,13 @@ import {
   type Order,
   type PlanId,
 } from "@/lib/market/catalog";
+import {
+  addToPremiumCartServer,
+  cancelSubscriptionServer,
+  getPremiumStateServer,
+  simulatePremiumCheckoutServer,
+  updatePremiumCartQtyServer,
+} from "@/lib/market/premium-api";
 import { useMarket } from "@/lib/market/store";
 import { cn } from "@/lib/utils";
 
@@ -28,26 +37,51 @@ export const Route = createFileRoute("/premium")({
   component: PremiumPage,
 });
 
+type BoostTarget = {
+  id: string;
+  label: string;
+  kind: "Marketplace" | "Real Estate";
+  featured: boolean;
+};
+
 function PremiumPage() {
+  const { user } = useCurrentUserState();
   const cart = useMarket((s) => s.cart);
   const orders = useMarket((s) => s.orders);
   const subscriptions = useMarket((s) => s.subscriptions);
-  const listings = useMarket((s) => s.listings);
-  const properties = useMarket((s) => s.properties);
   const featuredFeeInr = useMarket((s) => s.platformSettings.featuredFeeInr);
-  const addToCart = useMarket((s) => s.addToCart);
-  const updateCartQty = useMarket((s) => s.updateCartQty);
-  const removeFromCart = useMarket((s) => s.removeFromCart);
-  const checkout = useMarket((s) => s.checkout);
-  const cancelSubscription = useMarket((s) => s.cancelSubscription);
+  const viewer = useMarket((s) => s.viewer);
 
-  const [selectedTarget, setSelectedTarget] = useState<string>(() => {
-    const first = listings.find((l) => l.status === "active" && !l.featured);
-    return first?.id ?? listings[0]?.id ?? "";
-  });
+  const [ownTargets, setOwnTargets] = useState<BoostTarget[]>([]);
+  const [selectedTarget, setSelectedTarget] = useState<string>("");
   const [paymentMethod, setPaymentMethod] =
     useState<Order["paymentMethod"]>("Simulated UPI");
   const [lastOrder, setLastOrder] = useState<Order | null>(null);
+  const [working, setWorking] = useState(false);
+
+  const sync = useCallback(async () => {
+    try {
+      const data = await getPremiumStateServer();
+      setOwnTargets(data.ownTargets);
+      if (data.ownTargets.length) {
+        const firstUnfeatured = data.ownTargets.find((t) => !t.featured);
+        setSelectedTarget((prev) =>
+          prev && data.ownTargets.some((t) => t.id === prev)
+            ? prev
+            : (firstUnfeatured?.id ?? data.ownTargets[0].id),
+        );
+      } else {
+        setSelectedTarget("");
+      }
+      await useMarket.getState().refreshPremium();
+    } catch {
+      // keep current state
+    }
+  }, []);
+
+  useEffect(() => {
+    void sync();
+  }, [sync, user?.id]);
 
   const activeSubIds = new Set(
     subscriptions.filter((s) => s.status === "active").map((s) => s.planId),
@@ -56,43 +90,58 @@ function PremiumPage() {
   const gst = Math.round(subtotal * 0.18);
   const total = subtotal + gst;
 
-  const boostCandidates = [
-    ...listings
-      .filter((l) => l.status === "active")
-      .slice(0, 10)
-      .map((l) => ({
-        id: l.id,
-        label: `${l.title} · ${l.city}`,
-        kind: "Marketplace",
-        featured: Boolean(l.featured),
-      })),
-    ...properties.slice(0, 8).map((p) => ({
-      id: p.id,
-      label: `${p.title} · ${p.city}`,
-      kind: "Real Estate",
-      featured: Boolean(p.featured),
-    })),
-  ];
-
-  const handleAddPlan = (planId: PlanId) => {
-    addToCart(planId);
-    toast.success("Added package to cart");
-  };
-
-  const handleAddBoost = () => {
-    if (!selectedTarget) {
-      toast.error("Select a listing or property first");
+  const handleAddPlan = async (planId: PlanId) => {
+    if (!viewer.userId) {
+      toast.error("Please sign in to manage memberships");
       return;
     }
-    addToCart("featured-boost", selectedTarget);
-    toast.success("Featured boost added to cart");
+    setWorking(true);
+    try {
+      await addToPremiumCartServer({ data: { planId } });
+      await sync();
+      toast.success("Added package to cart");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not add package");
+    } finally {
+      setWorking(false);
+    }
   };
 
-  const handleCheckout = () => {
-    const order = checkout(paymentMethod);
-    if (!order) return;
-    setLastOrder(order);
-    toast.success(`Simulated payment complete · ${order.id}`);
+  const handleAddBoost = async () => {
+    if (!viewer.userId) {
+      toast.error("Please sign in to boost a listing");
+      return;
+    }
+    if (!selectedTarget) {
+      toast.error("Post an active ad or property first to boost it");
+      return;
+    }
+    setWorking(true);
+    try {
+      await addToPremiumCartServer({
+        data: { planId: "featured-boost", targetListingId: selectedTarget },
+      });
+      await sync();
+      toast.success("Featured boost added to cart");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not add boost");
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const handleCheckout = async () => {
+    setWorking(true);
+    try {
+      const res = await simulatePremiumCheckoutServer({ data: { paymentMethod } });
+      setLastOrder(res.order);
+      await Promise.all([sync(), useMarket.getState().hydratePlatform()]);
+      toast.success(`Simulated checkout recorded · ${res.order.id}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Checkout failed");
+    } finally {
+      setWorking(false);
+    }
   };
 
   return (
@@ -127,7 +176,7 @@ function PremiumPage() {
             </p>
           </div>
           <div className="rounded-control border border-line bg-brand-soft px-3.5 py-2 text-xs font-medium text-navy">
-            Prototype mode · Payments and GST invoices are simulated with zero real charge
+            Simulated Billing Mode · Payments and GST invoices are simulated with zero real charge
           </div>
         </div>
 
@@ -198,16 +247,17 @@ function PremiumPage() {
                     ) : (
                       <button
                         type="button"
-                        onClick={() => handleAddPlan(plan.id)}
+                        disabled={working || inCart}
+                        onClick={() => void handleAddPlan(plan.id)}
                         className={cn(
                           press,
-                          "h-11 w-full rounded-control text-sm font-semibold transition-colors",
+                          "h-11 w-full rounded-control text-sm font-semibold transition-colors disabled:opacity-55",
                           inCart
                             ? "border border-navy bg-brand-soft text-navy"
                             : "bg-navy text-surface hover:bg-navy/90",
                         )}
                       >
-                        {inCart ? "Add another to cart" : "Add to cart"}
+                        {inCart ? "In Cart" : "Add to cart"}
                       </button>
                     )}
                   </div>
@@ -229,8 +279,8 @@ function PremiumPage() {
                     {FEATURED_BOOST_PRODUCT.name}
                   </h2>
                   <p className="mt-1 text-sm text-muted">
-                    Pin any active Marketplace ad or Real Estate property to the Featured strip and
-                    top of search for 14 days.
+                    Pin one of your active Marketplace ads or Real Estate properties to the Featured
+                    strip for 14 days.
                   </p>
                 </div>
                 <div className="text-right shrink-0">
@@ -241,31 +291,40 @@ function PremiumPage() {
                 </div>
               </div>
 
-              <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-                <select
-                  aria-label="Select listing or property to boost"
-                  value={selectedTarget}
-                  onChange={(e) => setSelectedTarget(e.target.value)}
-                  className="h-11 flex-1 rounded-control border border-line bg-paper px-3 text-sm font-medium text-ink outline-none focus:border-navy"
-                >
-                  {boostCandidates.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      [{item.kind}] {item.label} {item.featured ? "(Currently Featured)" : ""}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={handleAddBoost}
-                  className={cn(
-                    press,
-                    "inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-control bg-brand px-5 text-sm font-semibold text-surface hover:bg-brand/90",
-                  )}
-                >
-                  <Sparkles className="size-4" />
-                  Add boost
-                </button>
-              </div>
+              {ownTargets.length === 0 ? (
+                <p className="mt-4 rounded-control border border-line bg-paper p-3 text-xs text-muted">
+                  {viewer.userId
+                    ? "You have no active listings or properties eligible to boost yet. Post an ad or list a property first."
+                    : "Sign in and post a listing or property to apply a Featured Boost."}
+                </p>
+              ) : (
+                <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+                  <select
+                    aria-label="Select your listing or property to boost"
+                    value={selectedTarget}
+                    onChange={(e) => setSelectedTarget(e.target.value)}
+                    className="h-11 flex-1 rounded-control border border-line bg-paper px-3 text-sm font-medium text-ink outline-none focus:border-navy"
+                  >
+                    {ownTargets.map((item) => (
+                      <option key={item.id} value={item.id} disabled={item.featured}>
+                        [{item.kind}] {item.label} {item.featured ? "(Currently Featured)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={working || !selectedTarget}
+                    onClick={() => void handleAddBoost()}
+                    className={cn(
+                      press,
+                      "inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-control bg-brand px-5 text-sm font-semibold text-surface hover:bg-brand/90 disabled:opacity-50",
+                    )}
+                  >
+                    <Sparkles className="size-4" />
+                    Add boost
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Active Subscriptions */}
@@ -301,9 +360,20 @@ function PremiumPage() {
                         {sub.status === "active" ? (
                           <button
                             type="button"
-                            onClick={() => {
-                              cancelSubscription(sub.id);
-                              toast("Subscription cancelled");
+                            disabled={working}
+                            onClick={async () => {
+                              setWorking(true);
+                              try {
+                                await cancelSubscriptionServer({ data: { id: sub.id } });
+                                await sync();
+                                toast("Subscription cancelled");
+                              } catch (err) {
+                                toast.error(
+                                  err instanceof Error ? err.message : "Could not cancel",
+                                );
+                              } finally {
+                                setWorking(false);
+                              }
                             }}
                             className="min-h-9 rounded-control border border-line px-3 text-xs font-semibold text-muted hover:text-ink"
                           >
@@ -329,37 +399,41 @@ function PremiumPage() {
                   Full billing history
                 </Link>
               </div>
-              <div className="mt-3 overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-line text-muted">
-                      <th className="py-2 pr-3 font-semibold">Invoice</th>
-                      <th className="py-2 pr-3 font-semibold">Items</th>
-                      <th className="py-2 pr-3 font-semibold">Method</th>
-                      <th className="py-2 text-right font-semibold">Total (incl. GST)</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {orders.map((ord) => (
-                      <tr key={ord.id}>
-                        <td className="py-2.5 pr-3 font-mono font-semibold text-ink">
-                          {ord.id}
-                          <div className="font-sans text-[11px] font-normal text-muted">
-                            {postedAgo(ord.createdAt)}
-                          </div>
-                        </td>
-                        <td className="py-2.5 pr-3 text-ink">
-                          {ord.items.map((i) => `${i.qty}× ${i.title}`).join(", ")}
-                        </td>
-                        <td className="py-2.5 pr-3 text-muted">{ord.paymentMethod}</td>
-                        <td className="py-2.5 text-right font-mono font-semibold tabular-nums text-ink">
-                          {formatInr(ord.total)}
-                        </td>
+              {orders.length === 0 ? (
+                <p className="mt-2 text-sm text-muted">No simulated invoices yet.</p>
+              ) : (
+                <div className="mt-3 overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-line text-muted">
+                        <th className="py-2 pr-3 font-semibold">Invoice</th>
+                        <th className="py-2 pr-3 font-semibold">Items</th>
+                        <th className="py-2 pr-3 font-semibold">Method</th>
+                        <th className="py-2 text-right font-semibold">Total (incl. GST)</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-line">
+                      {orders.map((ord) => (
+                        <tr key={ord.id}>
+                          <td className="py-2.5 pr-3 font-mono font-semibold text-ink">
+                            {ord.id}
+                            <div className="font-sans text-[11px] font-normal text-muted">
+                              {postedAgo(ord.createdAt)}
+                            </div>
+                          </td>
+                          <td className="py-2.5 pr-3 text-ink">
+                            {ord.items.map((i) => `${i.qty}× ${i.title}`).join(", ")}
+                          </td>
+                          <td className="py-2.5 pr-3 text-muted">{ord.paymentMethod}</td>
+                          <td className="py-2.5 text-right font-mono font-semibold tabular-nums text-ink">
+                            {formatInr(ord.total)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           </div>
 
@@ -373,12 +447,17 @@ function PremiumPage() {
                 </span>
               </div>
 
-              {cart.length === 0 ? (
+              {!viewer.userId ? (
+                <div className="pt-4">
+                  <p className="mb-3 text-xs text-muted">Sign in to manage cart and checkout.</p>
+                  <FalconSignIn />
+                </div>
+              ) : cart.length === 0 ? (
                 <div className="py-8 text-center">
                   <CreditCard className="mx-auto size-8 text-muted" />
                   <p className="mt-2 text-sm font-semibold text-ink">Your cart is empty</p>
                   <p className="mt-1 text-xs text-muted">
-                    Select a membership package or featured boost to test checkout.
+                    Select a membership package or featured boost to test simulated checkout.
                   </p>
                 </div>
               ) : (
@@ -395,8 +474,19 @@ function PremiumPage() {
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
+                            disabled={working}
                             aria-label="Decrease quantity"
-                            onClick={() => updateCartQty(item.id, item.qty - 1)}
+                            onClick={async () => {
+                              setWorking(true);
+                              try {
+                                await updatePremiumCartQtyServer({
+                                  data: { id: item.id, qty: item.qty - 1 },
+                                });
+                                await sync();
+                              } finally {
+                                setWorking(false);
+                              }
+                            }}
                             className="grid size-8 place-items-center rounded-control border border-line hover:bg-paper"
                           >
                             <Minus className="size-3.5" />
@@ -406,16 +496,38 @@ function PremiumPage() {
                           </span>
                           <button
                             type="button"
+                            disabled={working || item.planId === "featured-boost"}
                             aria-label="Increase quantity"
-                            onClick={() => updateCartQty(item.id, item.qty + 1)}
-                            className="grid size-8 place-items-center rounded-control border border-line hover:bg-paper"
+                            onClick={async () => {
+                              setWorking(true);
+                              try {
+                                await updatePremiumCartQtyServer({
+                                  data: { id: item.id, qty: item.qty + 1 },
+                                });
+                                await sync();
+                              } finally {
+                                setWorking(false);
+                              }
+                            }}
+                            className="grid size-8 place-items-center rounded-control border border-line hover:bg-paper disabled:opacity-40"
                           >
                             <Plus className="size-3.5" />
                           </button>
                           <button
                             type="button"
+                            disabled={working}
                             aria-label="Remove item"
-                            onClick={() => removeFromCart(item.id)}
+                            onClick={async () => {
+                              setWorking(true);
+                              try {
+                                await updatePremiumCartQtyServer({
+                                  data: { id: item.id, qty: 0 },
+                                });
+                                await sync();
+                              } finally {
+                                setWorking(false);
+                              }
+                            }}
                             className="grid size-8 place-items-center rounded-control text-muted hover:text-ink"
                           >
                             <Trash2 className="size-4" />
@@ -467,7 +579,8 @@ function PremiumPage() {
 
                   <button
                     type="button"
-                    onClick={handleCheckout}
+                    disabled={working}
+                    onClick={() => void handleCheckout()}
                     className={cn(
                       press,
                       "mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-control bg-navy text-sm font-semibold text-surface hover:bg-navy/90",
@@ -477,7 +590,7 @@ function PremiumPage() {
                     Complete Simulated Checkout · {formatInr(total)}
                   </button>
                   <p className="mt-2 text-center text-[11px] text-muted">
-                    Simulated Prototype Checkout — No real payment is charged.
+                    Simulated Checkout — No real payment is charged.
                   </p>
                 </>
               )}
@@ -489,8 +602,8 @@ function PremiumPage() {
                     Simulated Receipt Issued · {lastOrder.id}
                   </div>
                   <p className="mt-1 text-ink">
-                    Subscriptions and Featured Boosts in this order are now active on your Falcon
-                    prototype profile.
+                    Subscriptions and Featured Boosts in this order are now active on your account
+                    record.
                   </p>
                 </div>
               ) : null}
