@@ -56,9 +56,12 @@ test("non-.sql entries are dropped (readdir also yields the auth/ directory)", (
   assert.deepEqual(pendingMigrations(["auth", "README.md"], []), []);
 });
 
-test("the auth schema ships outside the globbed directory", () => {
+test("Falcon ships the required auth and platform migrations", () => {
   const migrationsDir = join(projectRoot(), "migrations");
-  assert.deepEqual(pendingMigrations(readdirSync(migrationsDir), []), []);
+  const names = pendingMigrations(readdirSync(migrationsDir), []).map((entry) => entry.name);
+  for (const required of ["0001_auth.sql", "001_agency.sql", "002_falcon_platform.sql", "003_owner_security.sql"]) {
+    assert.ok(names.includes(required), `Missing required migration: ${required}`);
+  }
   assert.ok(readdirSync(join(migrationsDir, "auth")).includes("0001_auth.sql"));
 });
 

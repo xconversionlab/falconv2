@@ -106,6 +106,8 @@ const emptyState = {
   subscriptions: DEMO_MODE ? DEMO_SUBSCRIPTIONS : ([] as ActiveSubscription[]),
 };
 
+let hydrationVersion = 0;
+
 export const useMarket = create<MarketState>()(
   persist(
     (set, get) => ({
@@ -187,7 +189,7 @@ export const useMarket = create<MarketState>()(
       },
 
       hydratePlatform: async () => {
-        if (get().hydrating) return;
+        const version = ++hydrationVersion;
         set({ hydrating: true });
         try {
           const [vc, marketRes, propRes, premRes] = await Promise.allSettled([
@@ -196,6 +198,8 @@ export const useMarket = create<MarketState>()(
             listPropertiesServer(),
             getPremiumStateServer(),
           ]);
+
+          if (version !== hydrationVersion) return;
 
           if (vc.status === "fulfilled") {
             const v = vc.value;
@@ -209,7 +213,8 @@ export const useMarket = create<MarketState>()(
                     city: v.profile.city || state.city,
                     area: v.profile.area,
                   }
-                : state.profile,
+                : DEFAULT_PROFILE,
+              ...(v.userId !== state.viewer.userId ? { saved: [], reported: [], threads: [], savedProperties: [], siteVisits: [], cart: [], orders: [], subscriptions: [] } : {}),
               viewer: {
                 loaded: true,
                 signedIn: v.signedIn,
@@ -223,7 +228,8 @@ export const useMarket = create<MarketState>()(
             }));
           } else {
             set((state) => ({
-              viewer: { ...state.viewer, loaded: true },
+              viewer: { ...emptyState.viewer, loaded: true },
+              profile: DEFAULT_PROFILE, saved: [], reported: [], threads: [], savedProperties: [], siteVisits: [], cart: [], orders: [], subscriptions: [],
             }));
           }
 
@@ -247,7 +253,7 @@ export const useMarket = create<MarketState>()(
             });
           }
 
-          if (premRes.status === "fulfilled") {
+          if (premRes.status === "fulfilled" && vc.status === "fulfilled" && vc.value.userId) {
             set({
               cart: premRes.value.cart,
               orders: premRes.value.orders,
@@ -255,7 +261,7 @@ export const useMarket = create<MarketState>()(
             });
           }
         } finally {
-          set({ hydrating: false });
+          if (version === hydrationVersion) set({ hydrating: false });
         }
       },
     }),

@@ -710,6 +710,8 @@ function PostPropertyModal({
   const [images, setImages] = useState<string[]>([]);
   const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
+  const [processingPhotos, setProcessingPhotos] = useState(false);
+  const [photoError, setPhotoError] = useState("");
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/45 backdrop-blur-xs md:items-center">
@@ -724,6 +726,7 @@ function PostPropertyModal({
           className="min-h-0 flex-1 space-y-3.5 overflow-y-auto p-5"
           onSubmit={async (e) => {
             e.preventDefault();
+            if (saving || processingPhotos) return;
             const parsedPrice = Number(price);
             const parsedArea = Number(areaSqFt);
             if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
@@ -996,31 +999,33 @@ function PostPropertyModal({
               ) : null}
               <label className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-control border border-line bg-paper text-xs font-semibold text-ink hover:bg-desk">
                 <ImagePlus className="size-4 text-navy" />
-                Upload from device
+                {processingPhotos ? "Preparing photos…" : images.length >= 4 ? "4 photos added" : "Upload from device"}
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   multiple
                   className="sr-only"
-                  onChange={(ev) => {
-                    const list = ev.target.files;
-                    ev.target.value = "";
-                    if (!list?.length) return;
-                    void filesToPhotos(Array.from(list), images.length, 4).then(
-                      ({ photos, skipped }) => {
-                        if (!photos.length) {
-                          toast(skipped ? "Max 4 photos allowed" : "Select a valid image");
-                          return;
-                        }
-                        setImages((prev) => [...prev, ...photos].slice(0, 4));
-                      },
-                    );
+                  disabled={processingPhotos || saving || images.length >= 4}
+                  onChange={async (ev) => {
+                    const files = Array.from(ev.currentTarget.files ?? []);
+                    ev.currentTarget.value = "";
+                    if (!files.length || processingPhotos) return;
+                    setProcessingPhotos(true); setPhotoError("");
+                    try {
+                      const { photos, skipped, failures } = await filesToPhotos(files, images.length, 4);
+                      setImages((prev) => [...prev, ...photos].slice(0, 4));
+                      if (failures.length) setPhotoError(`${failures.length} photo(s) could not be read. Use JPEG, PNG or WebP under 30 MB.`);
+                      if (skipped) toast("Four photos is the limit");
+                    } catch { setPhotoError("Could not prepare photos. Try again."); }
+                    finally { setProcessingPhotos(false); }
                   }}
                 />
               </label>
             </div>
           </Field>
 
+          {photoError ? <p role="alert" className="text-sm text-red-700">{photoError}</p> : null}
+          <p role="status" className="text-xs text-muted">{images.length} of 4 photos ready</p>
           <Field label="Amenities (comma-separated, optional)">
             <input
               value={amenitiesText}
@@ -1043,7 +1048,7 @@ function PostPropertyModal({
 
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || processingPhotos || images.length === 0}
             className={cn(
               press,
               "h-11 w-full rounded-control bg-navy text-sm font-semibold text-surface",

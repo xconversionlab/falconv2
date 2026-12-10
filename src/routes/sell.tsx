@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Check, ImagePlus, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { FalconSignIn } from "@/components/falcon-sign-in";
 import { CategoryIcon, Field, ScreenHeader, fieldClass, press } from "@/components/widgets";
@@ -12,6 +12,7 @@ import {
   type Condition,
   type Kind,
 } from "@/lib/market/catalog";
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { DEMO_MODE } from "@/lib/market/demo";
 import { getListingDetail, saveListing } from "@/lib/market/marketplace-api";
 import { filesToPhotos } from "@/lib/market/photos";
@@ -31,6 +32,7 @@ function SellPage() {
   const { edit } = Route.useSearch();
   const navigate = useNavigate();
   const viewer = useMarket((state) => state.viewer);
+  const { user, isPending } = useCurrentUserState();
   const profile = useMarket((state) => state.profile);
 
   const [loadingEdit, setLoadingEdit] = useState(Boolean(edit));
@@ -47,6 +49,11 @@ function SellPage() {
   const [area, setArea] = useState(profile.area || "");
   const [images, setImages] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [processingPhotos, setProcessingPhotos] = useState(false);
+  const [formError, setFormError] = useState("");
+  const submitLock = useRef(false);
+  const photoLock = useRef(false);
+  useEffect(() => { window.scrollTo(0, 0); setFormError(""); }, [step]);
 
   useEffect(() => {
     if (!edit) {
@@ -77,7 +84,9 @@ function SellPage() {
       .finally(() => setLoadingEdit(false));
   }, [edit, viewer.isAdmin]);
 
-  if (viewer.loaded && !viewer.userId) {
+  if (isPending) return <div className="p-6 text-center text-sm text-muted">Checking your session…</div>;
+
+  if (!user) {
     return (
       <div className="mx-auto max-w-md px-4 py-8">
         <ScreenHeader title="Post an ad" />
@@ -128,8 +137,8 @@ function SellPage() {
         return;
       }
       const amount = Number(price);
-      if (!Number.isFinite(amount) || amount <= 0) {
-        toast("Enter a valid price");
+      if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 100_000_000) {
+        toast.error("Enter a price between ₹1 and ₹10 crore");
         return;
       }
     }
@@ -141,10 +150,14 @@ function SellPage() {
   };
 
   const submit = async () => {
+    if (submitLock.current || photoLock.current) return;
+    setFormError("");
+    if (!user) { setFormError("Please sign in before publishing."); return; }
     if (!isJob && images.length === 0) {
       toast.error("Upload at least one photo");
       return;
     }
+    submitLock.current = true;
     setSubmitting(true);
     try {
       const res = await saveListing({
@@ -162,12 +175,15 @@ function SellPage() {
           images: isJob ? [] : images.slice(0, 4),
         },
       });
-      await useMarket.getState().refreshMarketplace();
+      void useMarket.getState().refreshMarketplace();
       toast.success(edit ? "Ad updated" : "Your ad is live");
       void navigate({ to: "/listing/$id", params: { id: res.id } });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not save listing");
+      const message = err instanceof Error ? err.message : "Could not save listing";
+      setFormError(message);
+      toast.error(message);
     } finally {
+      submitLock.current = false;
       setSubmitting(false);
     }
   };
@@ -317,20 +333,22 @@ function SellPage() {
               {!isJob ? (
                 <button
                   type="button"
+                  role="switch"
+                  aria-checked={negotiable}
                   onClick={() => setNegotiable((value) => !value)}
                   className="flex h-12 w-full items-center justify-between rounded-control border border-line bg-surface px-3.5"
                 >
                   <span className="text-sm font-semibold text-ink">Price is negotiable</span>
                   <span
                     className={cn(
-                      "relative h-7 w-12 rounded-full transition-colors",
-                      negotiable ? "bg-navy" : "bg-line",
+                      "relative h-7 w-12 shrink-0 rounded-full border border-line transition-colors",
+                      negotiable ? "bg-navy" : "bg-muted",
                     )}
                   >
                     <span
                       className={cn(
-                        "absolute top-0.5 size-6 rounded-full bg-surface transition-transform",
-                        negotiable ? "translate-x-5" : "translate-x-0.5",
+                        "absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow-sm transition-transform",
+                        negotiable ? "translate-x-5" : "translate-x-0",
                       )}
                     />
                   </span>
@@ -396,13 +414,14 @@ function SellPage() {
                     Upload up to four actual photos of your item (JPEG, PNG, or WebP).
                   </p>
                   {images.length ? (
-                    <div className="flex gap-2 overflow-x-auto">
+                    <div className="flex gap-2 overflow-x-auto p-2">
                       {images.map((src) => (
                         <div key={src} className="relative size-20 shrink-0">
                           <img src={src} alt="" className="size-20 rounded-control object-cover" />
                           <button
                             type="button"
                             aria-label="Remove photo"
+                            disabled={processingPhotos || submitting}
                             onClick={() =>
                               setImages((current) => current.filter((item) => item !== src))
                             }
@@ -421,26 +440,28 @@ function SellPage() {
                     )}
                   >
                     <ImagePlus className="size-5 text-navy" />
-                    Upload photos from your device
+                    {processingPhotos ? "Preparing photos…" : images.length >= 4 ? "4 photos added" : "Upload photos from your device"}
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/webp"
                       multiple
                       className="sr-only"
-                      onChange={(event) => {
-                        const list = event.target.files;
-                        event.target.value = "";
-                        if (!list?.length) return;
-                        void filesToPhotos(Array.from(list), images.length).then(
-                          ({ photos, skipped }) => {
-                            if (!photos.length) {
-                              toast(skipped ? "Four photos is the limit" : "That file isn't a photo");
-                              return;
-                            }
-                            if (skipped) toast("Kept the first four photos");
-                            setImages((current) => [...current, ...photos].slice(0, 4));
-                          },
-                        );
+                      disabled={processingPhotos || submitting || images.length >= 4}
+                      onChange={async (event) => {
+                        const files = Array.from(event.currentTarget.files ?? []);
+                        event.currentTarget.value = "";
+                        if (!files.length || photoLock.current) return;
+                        photoLock.current = true;
+                        setProcessingPhotos(true);
+                        setFormError("");
+                        try {
+                          const { photos, skipped, failures } = await filesToPhotos(files, images.length);
+                          setImages((current) => [...current, ...photos].slice(0, 4));
+                          if (failures.length) setFormError(`${failures.length} photo(s) could not be read. Use JPEG, PNG or WebP under 30 MB.`);
+                          if (skipped) toast("Four photos is the limit");
+                          if (photos.length) toast.success(`${photos.length} photo(s) ready`);
+                        } catch { setFormError("Could not prepare the photos. Try again."); }
+                        finally { photoLock.current = false; setProcessingPhotos(false); }
                       }}
                     />
                   </label>
@@ -484,13 +505,15 @@ function SellPage() {
                   ) : null}
                 </>
               )}
+              {formError ? <p role="alert" className="rounded-control border border-red-200 bg-red-50 p-3 text-sm text-red-800">{formError}</p> : null}
+              {!isJob ? <p role="status" className="text-sm font-medium text-muted">{processingPhotos ? "Preparing photos…" : `${images.length} of 4 photos ready`}</p> : null}
               <button
                 type="button"
-                disabled={submitting}
+                disabled={submitting || processingPhotos || (!isJob && images.length === 0)}
                 onClick={() => void submit()}
                 className={cn(
                   press,
-                  "h-12 w-full rounded-control bg-brand text-sm font-bold text-surface hover:bg-brand/90",
+                  "h-12 w-full rounded-control bg-brand text-sm font-bold text-surface hover:bg-brand/90 disabled:cursor-not-allowed disabled:opacity-50",
                 )}
               >
                 {submitting ? "Saving…" : edit ? "Save changes" : "Publish ad"}
